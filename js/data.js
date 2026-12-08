@@ -1,6 +1,18 @@
 // Dữ liệu gốc Tổ TK&VV Mã số 0138714 - PGD NHCSXH Sông Mã - Sơn La
 // Trích xuất chính xác 100% từ Mẫu 13/TD - Kỳ thu Tháng 12/2026 (58 hộ)
 
+// Cấu hình Firebase Realtime Database mặc định để mọi thiết bị tự động đồng bộ ngay khi mở trang
+window.DEFAULT_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDx-vEMxKp2QADi5wvawKJI2gaUssev_Ns",
+  authDomain: "to-tkvv-0138714.firebaseapp.com",
+  databaseURL: "https://to-tkvv-0138714-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "to-tkvv-0138714",
+  storageBucket: "to-tkvv-0138714.firebasestorage.app",
+  messagingSenderId: "242319399042",
+  appId: "1:242319399042:web:08cbe35ed9095c279c3c9b",
+  measurementId: "G-X1M0D5RBPS"
+};
+
 window.VBSP_GROUP_INFO = {
   donVi: "PGD Ngân hàng Chính sách Xã hội Sông Mã - Sơn La",
   maTo: "0138714",

@@ -58,11 +58,18 @@ window.VbspFirebaseSync = (function () {
     }
     txt = txt.slice(braceStart, braceEnd + 1);
 
-    // Chuyển JS object literal sang JSON hợp lệ mà không dùng eval
+    // Chuyển JS object literal sang JSON hợp lệ mà không làm hỏng chuỗi URL "https://..."
     let jsonCandidate = txt
-      .replace(/\/\/.*$/gm, "")
+      .replace(/^\s*\/\/.*$/gm, "")
       .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/(['"])?([a-zA-Z0-9_]+)\1\s*:/g, '"$2":')
+      .replace(/(['"])?([a-zA-Z0-9_]+)\1\s*:/g, (match, quote, key, offset, fullStr) => {
+        // Bỏ qua nếu nằm ngay sau dấu // (như https://) hoặc nằm trong chuỗi URL
+        const before = fullStr.slice(Math.max(0, offset - 15), offset);
+        if (!quote && !/(?:^|[{,\s\n])$/.test(before.slice(-1))) {
+          return match;
+        }
+        return `"${key}":`;
+      })
       .replace(/'([^']*)'/g, '"$1"')
       .replace(/,\s*}/g, "}");
 

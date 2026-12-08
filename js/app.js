@@ -308,12 +308,12 @@
               <div className="font-bold text-slate-900">Hướng dẫn cấu hình nhanh (miễn phí):</div>
               <ol className="list-decimal list-inside space-y-1">
                 <li>
-                  Truy cập <strong>console.firebase.google.com</strong> → Tạo Project → Chọn mục{" "}
+                  Truy cập <strong>console.firebase.google.com</strong> → Tạo Project → Chọn mục${" "}
                   <strong>Build → Realtime Database → Create Database</strong> (chọn Test Mode).
                 </li>
                 <li>
-                  Vào <strong>Project Settings → Your apps → Web (&lt;/&gt;)</strong> → Sao chép đoạn{" "}
-                  <code className="bg-slate-200 px-1 rounded">firebaseConfig</code> (đảm bảo có dòng{" "}
+                  Vào <strong>Project Settings → Your apps → Web (${"</>"})</strong> → Sao chép đoạn${" "}
+                  <code className="bg-slate-200 px-1 rounded">firebaseConfig</code> (đảm bảo có dòng${" "}
                   <code className="bg-slate-200 px-1 rounded">databaseURL</code>).
                 </li>
                 <li>Dán trực tiếp vào ô bên dưới và bấm <strong>Lưu & Kết nối Realtime</strong>.</li>
@@ -2338,9 +2338,9 @@
                               ${log.phase === 2 ? "Đợt 2 (TK)" : "Đợt 1"}
                             </span>
                             <span className="text-slate-800">
-                              🔔 Hộ <strong>${log.hoTen}</strong> vừa xác nhận nộp{" "}
-                              <strong className="text-[#007a43]">${formatVND(log.amount)}</strong> qua{" "}
-                              <strong>${getMethodText(log.method)}</strong> lúc{" "}
+                              🔔 Hộ <strong>${log.hoTen}</strong> vừa xác nhận nộp${" "}
+                              <strong className="text-[#007a43]">${formatVND(log.amount)}</strong> qua${" "}
+                              <strong>${getMethodText(log.method)}</strong> lúc${" "}
                               <strong>${formatTimeOnlyVN(log.createdAt)}</strong>
                             </span>
                           </div>
