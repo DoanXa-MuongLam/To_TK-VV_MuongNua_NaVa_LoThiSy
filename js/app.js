@@ -1717,12 +1717,18 @@
   }
 
   // Ứng dụng chính
-  function App() {
+   function App() {
+    const { AdminLoginModal, EditHouseholdModal } = window.VbspAdmin || {};
     const [appState, setAppState] = useState(loadInitialState);
+    const [isAdmin, setIsAdmin] = useState(() =>
+      window.VbspAdmin ? window.VbspAdmin.isAuthenticated() : false
+    );
+    const [showLoginModal, setShowLoginModal] = useState(false);
+    const [editingHousehold, setEditingHousehold] = useState(null);
     const [viewingPeriod, setViewingPeriod] = useState("ACTIVE");
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
-    const [modalInfo, setModalInfo] = useState(null); // { stt, mode: "dot1" | "dot2" }
+    const [modalInfo, setModalInfo] = useState(null);
     const [quickCashHousehold, setQuickCashHousehold] = useState(null);
     const [receiptHousehold, setReceiptHousehold] = useState(null);
     const [showImportModal, setShowImportModal] = useState(false);
@@ -1731,7 +1737,7 @@
     const [toasts, setToasts] = useState([]);
 
     const [firebaseConfig, setFirebaseConfig] = useState(() => FirebaseSync.loadSavedConfig());
-    const [syncStatus, setSyncStatus] = useState("local"); // "local" | "connecting" | "connected" | "error"
+    const [syncStatus, setSyncStatus] = useState("local");
     const [syncMessage, setSyncMessage] = useState("Dữ liệu lưu cục bộ trên trình duyệt này");
 
     const addToast = (message, type = "success") => {
@@ -1742,7 +1748,18 @@
       }, 4000);
     };
 
-    // Lưu LocalStorage mỗi khi appState thay đổi
+    const handleAdminLoginSuccess = () => {
+      setIsAdmin(true);
+      setShowLoginModal(false);
+      addToast("Đăng nhập chế độ Quản trị Tổ trưởng thành công!", "success");
+    };
+
+    const handleAdminLogout = () => {
+      if (window.VbspAdmin) window.VbspAdmin.logout();
+      setIsAdmin(false);
+      addToast("Đã đăng xuất chế độ Quản trị.", "info");
+    };
+
     useEffect(() => {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
@@ -1751,7 +1768,6 @@
       }
     }, [appState]);
 
-    // Kết nối Firebase Realtime nếu đã có cấu hình
     useEffect(() => {
       if (!firebaseConfig) {
         FirebaseSync.disconnect();
@@ -1777,7 +1793,7 @@
           if (!isFromSelf && Array.isArray(remoteVal.activityLogs) && remoteVal.activityLogs.length > 0) {
             const latest = remoteVal.activityLogs[0];
             addToast(
-              `🔔 ${latest.hoTen} vừa ${latest.phase === 2 ? "nộp thêm Đợt 2" : "nộp"} ${formatVND(latest.amount)} (${getMethodText(latest.method)})`,
+              `🔔 ${latest.hoTen} vừa ${latest.phase === 2 ? "nộp thêm Đợt 2" : latest.phase === 0 ? "được hủy nộp" : "nộp"} ${formatVND(latest.amount)}`,
               "info"
             );
           }
@@ -1787,7 +1803,6 @@
       return () => FirebaseSync.disconnect();
     }, [firebaseConfig]);
 
-    // Hàm cập nhật state kèm đồng bộ Firebase ngay lập tức
     const commitStateChange = (updater) => {
       setAppState((prev) => {
         const next = updater(prev);
@@ -1801,7 +1816,7 @@
     const handleSaveFirebaseConfig = async (cfg) => {
       FirebaseSync.saveConfig(cfg);
       setFirebaseConfig(cfg);
-      addToast("Đã lưu cấu hình Firebase! Đang đồng bộ dữ liệu Realtime...", "success");
+      addToast("Đã lưu cấu hình Firebase! Đang đồng bộ Realtime...", "success");
     };
 
     const handleDisconnectFirebase = () => {
@@ -1810,7 +1825,7 @@
       setFirebaseConfig(null);
       setSyncStatus("local");
       setSyncMessage("Đã ngắt đồng bộ — Đang dùng LocalStorage");
-      addToast("Đã chuyển sang chế độ lưu trữ cục bộ (LocalStorage).", "info");
+      addToast("Đã chuyển sang chế độ lưu trữ cục bộ.", "info");
     };
 
     const isArchivedView =
@@ -1825,7 +1840,6 @@
       ? appState.archivedPeriods[viewingPeriod].activityLogs || []
       : (appState.activityLogs || []).filter((l) => l.period === appState.currentPeriod);
 
-    // Cập nhật tiền gửi tiết kiệm (chỉ khi chưa khóa Đợt 1)
     const handleUpdateSavings = (stt, newSavings) => {
       if (isArchivedView) return;
       commitStateChange((prev) => ({
@@ -1837,7 +1851,6 @@
       }));
     };
 
-    // Xác nhận hoàn thành Đợt 1 (Tự động khóa phần lãi)
     const handleConfirmDot1 = (stt, method, amountRounded, note) => {
       if (isArchivedView) return;
       const nowIso = new Date().toISOString();
@@ -1879,14 +1892,10 @@
 
       setQuickCashHousehold(null);
       if (targetName) {
-        addToast(
-          `Đã hoàn thành Đợt 1 hộ ${targetName}: ${formatVND(amountRounded)} (${getMethodText(method)})!`,
-          "success"
-        );
+        addToast(`Đã hoàn thành Đợt 1 hộ ${targetName}: ${formatVND(amountRounded)}!`, "success");
       }
     };
 
-    // Xác nhận nộp thêm tiết kiệm Đợt 2 (Lãi = 0đ, cộng dồn tiền gửi TK)
     const handleConfirmDot2 = (stt, method, dot2Amount, note) => {
       if (isArchivedView) return;
       const nowIso = new Date().toISOString();
@@ -1901,13 +1910,7 @@
             ...h,
             dot2Deposits: [
               ...prevDot2,
-              {
-                id: "d2_" + Date.now(),
-                amount: dot2Amount,
-                method,
-                paidAt: nowIso,
-                note: note || ""
-              }
+              { id: "d2_" + Date.now(), amount: dot2Amount, method, paidAt: nowIso, note: note || "" }
             ]
           };
         });
@@ -1933,1141 +1936,61 @@
       });
 
       if (targetName) {
-        addToast(
-          `Đã ghi nhận Đợt 2 hộ ${targetName} gửi thêm ${formatVND(dot2Amount)} (${getMethodText(method)})!`,
-          "success"
-        );
+        addToast(`Đã ghi nhận Đợt 2 hộ ${targetName} gửi thêm ${formatVND(dot2Amount)}!`, "success");
       }
     };
 
-    // Tổ trưởng đánh dấu đã đối soát sao kê QR VBSP
-    const handleToggleReconciled = (stt) => {
-      if (isArchivedView) return;
+    // Quyền Tổ trưởng: Hủy xác nhận nộp tiền để mở khóa nộp lại
+    const handleCancelPayment = (household) => {
+      if (!isAdmin || isArchivedView) return;
+      if (!window.confirm(`Hủy xác nhận đã nộp của hộ ${household.hoTen} để mở khóa nộp lại?`)) return;
+      const nowIso = new Date().toISOString();
+      const revertedAmt = computeHouseholdTotals(household).tongThucThu;
+
       commitStateChange((prev) => ({
         ...prev,
         households: prev.households.map((h) =>
-          h.stt === stt ? { ...h, reconciled: !h.reconciled } : h
-        )
-      }));
-      addToast("Đã cập nhật trạng thái đối soát TK VBSP.", "info");
-    };
-
-    // Nhập bảng kê tháng mới: Lưu lịch sử kỳ cũ & mở khóa toàn bộ hộ cho chu kỳ mới
-    const handleApplyImport = (newPeriod, newHouseholds) => {
-      commitStateChange((prev) => {
-        const prevLogs = (prev.activityLogs || []).filter((l) => l.period === prev.currentPeriod);
-        return {
-          currentPeriod: newPeriod,
-          households: newHouseholds,
-          archivedPeriods: {
-            ...prev.archivedPeriods,
-            [prev.currentPeriod]: {
-              period: prev.currentPeriod,
-              archivedAt: new Date().toISOString(),
-              households: prev.households,
-              activityLogs: prevLogs
-            }
+          h.stt === household.stt
+            ? { ...h, paymentStatus: "unpaid", paidAt: null, paidAmount: null, reconciled: false, dot2Deposits: [], note: "" }
+            : h
+        ),
+        activityLogs: [
+          {
+            id: "log_" + Date.now(),
+            period: prev.currentPeriod,
+            stt: household.stt,
+            hoTen: household.hoTen,
+            phase: 0,
+            method: "cancelled",
+            amount: revertedAmt,
+            createdAt: nowIso,
+            note: "Tổ trưởng hủy xác nhận nộp sai"
           },
-          activityLogs: (prev.activityLogs || []).filter((l) => l.period !== prev.currentPeriod)
-        };
-      });
-      setViewingPeriod("ACTIVE");
-      setShowImportModal(false);
-      setStatusFilter("all");
-      setSearchQuery("");
-      addToast(
-        `Đã mở khóa kỳ Tháng ${newPeriod} (${newHouseholds.length} hộ) và lưu lịch sử kỳ cũ!`,
-        "success"
-      );
+          ...(prev.activityLogs || [])
+        ].slice(0, 120)
+      }));
+
+      addToast(`⚠️ Tổ trưởng đã hủy xác nhận nộp tiền của hộ ${household.hoTen}.`, "info");
     };
 
-    // Thống kê tổng quan
-    const summary = useMemo(() => {
-      let totalDuNo = 0;
-      let totalLai = 0;
-      let totalTKDuKien = 0;
-      let totalTKThucThu = 0;
-      let totalDot2 = 0;
-      let totalDuKienLamTron = 0;
-      let paidCount = 0;
-      let paidVbspCount = 0;
-      let pendingReconcileCount = 0;
-      let paidLeaderQrCount = 0;
-      let paidLeaderCashCount = 0;
-      let unpaidCount = 0;
-      let totalCollected = 0;
-      let exemptZeroDebtCount = 0;
-      let collectibleCount = 0;
+    // Quyền Tổ trưởng: Lưu chỉnh sửa Dư nợ / Lãi / Số TK
+    const handleSaveEditedHousehold = (stt, updates) => {
+      if (!isAdmin || isArchivedView) return;
+      let targetName = "";
+      commitStateChange((prev) => ({
+        ...prev,
+        households: prev.households.map((h) => {
+          if (h.stt !== stt) return h;
+          targetName = h.hoTen;
+          const nextH = { ...h, soTaiKhoanTienGui: updates.soTaiKhoanTienGui, monVay: updates.monVay };
+          const defSav = getDefaultSavingsForHousehold(nextH);
+          return { ...nextH, tienTietKiem: defSav === 0 ? 0 : h.tienTietKiem > 0 ? h.tienTietKiem : defSav };
+        })
+      }));
+      setEditingHousehold(null);
+      if (targetName) addToast(`Đã cập nhật dư nợ & số liệu của hộ ${targetName}!`, "success");
+    };
 
-      activeHouseholds.forEach((h) => {
-        const c = computeHouseholdTotals(h);
-        totalDuNo += c.tongDuNo;
-        totalLai += c.tongLai;
-        totalTKDuKien += c.tongTietKiemDuKien;
-        totalTKThucThu += c.tongTietKiemThucThu;
-        totalDot2 += c.tienTietKiemDot2;
-        totalDuKienLamTron += c.tongLamTron + c.tienTietKiemDot2;
+    const handleToggleReconciled = (stt) => {
+      if (!isAdmin || isArchivedView) return;
 
-        if (c.isZeroDebtNoCollect && !c.isPaidDot1) {
-          exemptZeroDebtCount++;
-        } else {
-          collectibleCount++;
-        }
-
-        if (c.isPaidDot1) {
-          paidCount++;
-          totalCollected += c.tongThucThu;
-          if (h.paymentStatus === "paid_vbsp") {
-            paidVbspCount++;
-            if (!h.reconciled) pendingReconcileCount++;
-          } else if (h.paymentStatus === "paid_leader_qr" || h.paymentStatus === "paid_leader") {
-            paidLeaderQrCount++;
-          } else if (h.paymentStatus === "paid_leader_cash") {
-            paidLeaderCashCount++;
-          }
-        } else if (!c.isZeroDebtNoCollect) {
-          unpaidCount++;
-        }
-      });
-
-      return {
-        totalHouseholds: activeHouseholds.length,
-        exemptZeroDebtCount,
-        collectibleCount,
-        totalDuNo,
-        totalLai,
-        totalTKDuKien,
-        totalTKThucThu,
-        totalDot2,
-        totalDuKienLamTron,
-        paidCount,
-        paidVbspCount,
-        pendingReconcileCount,
-        paidLeaderQrCount,
-        paidLeaderCashCount,
-        unpaidCount,
-        totalCollected,
-        progressPct:
-          collectibleCount > 0 ? Math.round((paidCount / collectibleCount) * 100) : 0
-      };
-    }, [activeHouseholds]);
-
-    // Lọc danh sách hiển thị
-    const filteredHouseholds = useMemo(() => {
-      const q = removeVietnameseTones(searchQuery).toLowerCase();
-      return activeHouseholds.filter((h) => {
-        const c = computeHouseholdTotals(h);
-
-        if (statusFilter === "exempt") {
-          if (!(c.isZeroDebtNoCollect && !c.isPaidDot1)) return false;
-        } else if (statusFilter === "unpaid") {
-          if (c.isPaidDot1 || c.isZeroDebtNoCollect) return false;
-        } else if (statusFilter === "paid_leader_qr") {
-          if (h.paymentStatus !== "paid_leader_qr" && h.paymentStatus !== "paid_leader") return false;
-        } else if (statusFilter !== "all" && h.paymentStatus !== statusFilter) {
-          return false;
-        }
-
-        if (!q) return true;
-        const nameNorm = removeVietnameseTones(h.hoTen).toLowerCase();
-        const maKH = (h.maKhachHang || "").toLowerCase();
-        const soTK = (h.soTaiKhoanTienGui || "").toLowerCase();
-        const loanMatch = (h.monVay || []).some(
-          (m) =>
-            (m.maMonVay || "").toLowerCase().includes(q) ||
-            (m.chuongTrinh || "").toLowerCase().includes(q)
-        );
-        return (
-          nameNorm.includes(q) ||
-          maKH.includes(q) ||
-          soTK.includes(q) ||
-          loanMatch ||
-          String(h.stt) === q
-        );
-      });
-    }, [activeHouseholds, searchQuery, statusFilter]);
-
-    const modalHousehold = useMemo(
-      () => (modalInfo ? activeHouseholds.find((h) => h.stt === modalInfo.stt) || null : null),
-      [activeHouseholds, modalInfo]
-    );
-
-    const archivedKeys = Object.keys(appState.archivedPeriods || {});
-    const visibleLogs = showAllLogs ? activeLogs.slice(0, 20) : activeLogs.slice(0, 3);
-
-    return html`
-      <div className="min-h-screen flex flex-col">
-        <!-- HEADER THÔNG TIN TỔ TK&VV -->
-        <header className="bg-gradient-to-br from-[#005c30] via-[#007a43] to-[#008e4d] text-white shadow-lg no-print">
-          <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <!-- Trái: Logo + Thông tin Tổ -->
-              <div className="flex items-start sm:items-center gap-3.5">
-                <img
-                  src="assets/vbsp-logo.jpg"
-                  alt="Logo VBSP"
-                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl shadow-md border-2 border-white/30 object-cover shrink-0 bg-white"
-                />
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#d90479] text-white text-xs font-extrabold tracking-wide shadow-sm">
-                      TỔ TK&VV MÃ SỐ: ${GROUP_INFO.maTo}
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-emerald-50 text-xs font-semibold">
-                      ${GROUP_INFO.hoiQuanLy}
-                    </span>
-                    <button
-                      type="button"
-                      onClick=${() => setShowFirebaseModal(true)}
-                      className=${`px-2.5 py-0.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition border ${
-                        syncStatus === "connected"
-                          ? "bg-emerald-950/60 border-emerald-300/60 text-emerald-200 hover:bg-emerald-950"
-                          : "bg-amber-400/20 border-amber-200/50 text-amber-100 hover:bg-amber-400/30"
-                      }`}
-                    >
-                      <span
-                        className=${`w-2 h-2 rounded-full ${
-                          syncStatus === "connected"
-                            ? "bg-emerald-400 animate-pulse"
-                            : syncStatus === "error"
-                            ? "bg-rose-400"
-                            : "bg-amber-300"
-                        }`}
-                      ></span>
-                      <span>
-                        ${syncStatus === "connected"
-                          ? "Đồng bộ Realtime (Firebase)"
-                          : "Cài đặt kết nối Đồng bộ (Firebase)"}
-                      </span>
-                    </button>
-                  </div>
-                  <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight mt-1 leading-snug">
-                    ${GROUP_INFO.donVi}
-                  </h1>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-emerald-100 mt-1">
-                    <span className="inline-flex items-center gap-1">
-                      <${Icon} name="UserCheck" className="w-4 h-4 text-emerald-200" />
-                      Tổ trưởng: <strong className="text-white">${GROUP_INFO.toTruong}</strong>
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <${Icon} name="MapPin" className="w-4 h-4 text-emerald-200" />
-                      ${GROUP_INFO.diaChi}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Phải: Thông tin TK Tổ trưởng + Nút nghiệp vụ -->
-              <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5">
-                <div className="bg-white/15 backdrop-blur-sm border border-white/20 rounded-xl px-3.5 py-2 text-xs sm:text-sm">
-                  <div className="text-emerald-100 font-medium">
-                    TK nhận tiền mặt hộ của Tổ trưởng:
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                    <span className="font-bold text-white">Agribank:</span>
-                    <span className="font-mono font-extrabold text-amber-200 tracking-wider">
-                      ${GROUP_INFO.taiKhoanToTruong.accountNo}
-                    </span>
-                    <span className="text-emerald-100">• ${GROUP_INFO.taiKhoanToTruong.accountName}</span>
-                    <${CopyButton}
-                      text=${GROUP_INFO.taiKhoanToTruong.accountNo}
-                      compact=${true}
-                      onCopied=${(t) => addToast(`Đã sao chép STK Tổ trưởng: ${t}`)}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick=${() => setShowImportModal(true)}
-                    className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-white text-[#006636] hover:bg-emerald-50 font-bold text-sm flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition"
-                  >
-                    <${Icon} name="Upload" className="w-4 h-4" />
-                    <span>Nhập Bảng kê tháng mới</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick=${() => {
-                      exportMonthlyReport(activeHouseholds, activePeriod);
-                      addToast(`Đã xuất file Excel báo cáo Tháng ${activePeriod}!`);
-                    }}
-                    className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold text-sm flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition"
-                  >
-                    <${Icon} name="FileSpreadsheet" className="w-4 h-4" />
-                    <span>Xuất Báo cáo Excel</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <!-- NỘI DUNG CHÍNH -->
-        <main className="max-w-7xl w-full mx-auto px-3 sm:px-6 pt-5 pb-20 space-y-4 flex-1 no-print">
-          <!-- Thanh Kỳ thu & Lịch sử các tháng -->
-          <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                <${Icon} name="Calendar" className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-xs font-semibold text-slate-500 uppercase">Kỳ thu lãi & tiền gửi tiết kiệm</div>
-                <div className="text-lg font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
-                  <span>Tháng ${activePeriod}</span>
-                  ${isArchivedView
-                    ? html`
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
-                          Lịch sử đã lưu
-                        </span>
-                      `
-                    : html`
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                          Đang thu hiện tại
-                        </span>
-                      `}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick=${() => setShowFirebaseModal(true)}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <${Icon} name="Cloud" className="w-4 h-4 text-emerald-700" />
-                <span>${syncStatus === "connected" ? "Đã kết nối Firebase" : "Kết nối Đám mây"}</span>
-              </button>
-              ${archivedKeys.length > 0 &&
-              html`
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-slate-600 flex items-center gap-1">
-                    <${Icon} name="History" className="w-4 h-4" />
-                    Xem kỳ:
-                  </span>
-                  <select
-                    value=${viewingPeriod}
-                    onChange=${(e) => setViewingPeriod(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:border-emerald-600"
-                  >
-                    <option value="ACTIVE">Tháng ${appState.currentPeriod} (Hiện tại)</option>
-                    ${archivedKeys.map(
-                      (k) => html`
-                        <option key=${k} value=${k}>Tháng ${k} (Lịch sử)</option>
-                      `
-                    )}
-                  </select>
-                </div>
-              `}
-              ${isArchivedView &&
-              html`
-                <button
-                  type="button"
-                  onClick=${() => setViewingPeriod("ACTIVE")}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-sm font-bold cursor-pointer"
-                >
-                  Quay về kỳ hiện tại (${appState.currentPeriod})
-                </button>
-              `}
-            </div>
-          </div>
-
-          <!-- KHU VỰC THÔNG BÁO REAL-TIME (NHẬT KÝ GIAO DỊCH MỚI NHẤT) -->
-          <section className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-              <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center relative">
-                  <${Icon} name="Bell" className="w-4 h-4" />
-                  ${activeLogs.length > 0 &&
-                  html`
-                    <span className="absolute -top-1 -right-1 px-1.5 min-w-[18px] h-[18px] rounded-full bg-[#d90479] text-white text-[10px] font-extrabold flex items-center justify-center">
-                      ${activeLogs.length}
-                    </span>
-                  `}
-                </span>
-                <div>
-                  <h2 className="font-extrabold text-slate-900 text-sm sm:text-base">
-                    Thông báo & Nhật ký nộp tiền mới nhất (Tháng ${activePeriod})
-                  </h2>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                ${summary.pendingReconcileCount > 0 &&
-                html`
-                  <span className="px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold">
-                    ${summary.pendingReconcileCount} hộ QR VBSP chờ đối soát
-                  </span>
-                `}
-                ${activeLogs.length > 3 &&
-                html`
-                  <button
-                    type="button"
-                    onClick=${() => setShowAllLogs(!showAllLogs)}
-                    className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
-                  >
-                    ${showAllLogs ? "Thu gọn" : `Xem tất cả (${activeLogs.length})`}
-                  </button>
-                `}
-              </div>
-            </div>
-
-            ${activeLogs.length === 0
-              ? html`
-                  <div className="text-xs sm:text-sm text-slate-500 bg-slate-50 rounded-xl px-3.5 py-2.5 border border-slate-100">
-                    Chưa có giao dịch nộp tiền nào trong kỳ Tháng ${activePeriod}. Khi có hộ quét QR hoặc Tổ trưởng thu tiền mặt, thông báo sẽ hiện ngay tại đây.
-                  </div>
-                `
-              : html`
-                  <div className="space-y-1.5 max-h-52 overflow-y-auto">
-                    ${visibleLogs.map(
-                      (log) => html`
-                        <div
-                          key=${log.id}
-                          className="flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-100 rounded-xl px-3 py-2 text-xs sm:text-sm"
-                        >
-                          <div className="flex items-center gap-2">
-                            <span
-                              className=${`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                                log.phase === 2
-                                  ? "bg-amber-200 text-amber-950"
-                                  : "bg-emerald-600 text-white"
-                              }`}
-                            >
-                              ${log.phase === 2 ? "Đợt 2 (TK)" : "Đợt 1"}
-                            </span>
-                            <span className="text-slate-800">
-                              🔔 Hộ <strong>${log.hoTen}</strong> vừa xác nhận nộp{" "}
-                              <strong className="text-[#007a43]">${formatVND(log.amount)}</strong> qua{" "}
-                              <strong>${getMethodText(log.method)}</strong> lúc{" "}
-                              <strong>${formatTimeOnlyVN(log.createdAt)}</strong>
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-slate-500">${formatDateTimeVN(log.createdAt)}</span>
-                        </div>
-                      `
-                    )}
-                  </div>
-                `}
-          </section>
-
-          <!-- 5 Thẻ Thống kê Tổng quan -->
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-              <div className="flex items-center justify-between text-slate-500 text-sm font-semibold">
-                <span>Tổng số hộ</span>
-                <${Icon} name="Users" className="w-5 h-5 text-emerald-600" />
-              </div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
-                ${summary.totalHouseholds} hộ
-              </div>
-              <div className="text-xs text-slate-500 mt-1">
-                ${summary.collectibleCount} hộ thu kỳ này • ${summary.exemptZeroDebtCount} hộ hết dư nợ
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-              <div className="flex items-center justify-between text-slate-500 text-sm font-semibold">
-                <span>Tổng lãi phải thu</span>
-                <${Icon} name="Coins" className="w-5 h-5 text-blue-600" />
-              </div>
-              <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
-                ${formatVND(summary.totalLai)}
-              </div>
-              <div className="text-xs text-slate-500 mt-1 tabular-nums">
-                Dư nợ: ${formatVND(summary.totalDuNo)}
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-              <div className="flex items-center justify-between text-slate-500 text-sm font-semibold">
-                <span>Tiền tiết kiệm kỳ này</span>
-                <${Icon} name="PiggyBank" className="w-5 h-5 text-amber-600" />
-              </div>
-              <div className="text-xl sm:text-2xl font-extrabold text-amber-700 mt-1.5 tabular-nums">
-                ${formatVND(summary.totalTKDuKien)}
-              </div>
-              <div className="text-xs text-slate-500 mt-1 tabular-nums">
-                ${summary.totalDot2 > 0
-                  ? `Gồm Đợt 2: +${formatVND(summary.totalDot2)} • Đã thu: ${formatVND(summary.totalTKThucThu)}`
-                  : `${summary.collectibleCount} hộ thu × 150.000đ (gồm Tổ trưởng)`}
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-              <div className="flex items-center justify-between text-slate-500 text-sm font-semibold">
-                <span>Số hộ đã nộp</span>
-                <${Icon} name="CheckCircle2" className="w-5 h-5 text-emerald-600" />
-              </div>
-              <div className="flex items-baseline justify-between mt-1.5">
-                <span className="text-2xl font-extrabold text-emerald-700 tabular-nums">
-                  ${summary.paidCount} / ${summary.collectibleCount}
-                </span>
-                <span className="text-sm font-bold text-emerald-700">${summary.progressPct}%</span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-2">
-                <div
-                  className="h-full bg-[#008749] rounded-full transition-all duration-300"
-                  style=${{ width: `${summary.progressPct}%` }}
-                ></div>
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1.5">
-                QR VBSP: <strong>${summary.paidVbspCount}</strong> • CK TT: <strong>${summary.paidLeaderQrCount}</strong> • TM: <strong>${summary.paidLeaderCashCount}</strong>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-emerald-50 to-white border-2 border-emerald-200 rounded-2xl p-4 shadow-sm sm:col-span-2 lg:col-span-1">
-              <div className="flex items-center justify-between text-emerald-800 text-sm font-bold">
-                <span>Tổng tiền đã thu</span>
-                <${Icon} name="Wallet" className="w-5 h-5 text-emerald-700" />
-              </div>
-              <div className="text-xl sm:text-2xl font-extrabold text-[#007a43] mt-1.5 tabular-nums">
-                ${formatVND(summary.totalCollected)}
-              </div>
-              <div className="text-xs text-emerald-800/80 mt-1 tabular-nums">
-                Dự kiến thu (làm tròn): ${formatVND(summary.totalDuKienLamTron)}
-              </div>
-            </div>
-          </section>
-
-          <!-- Thanh Tìm kiếm & Bộ lọc trạng thái -->
-          <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3.5">
-            <div className="flex flex-col md:flex-row gap-3">
-              <div className="relative flex-1">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                  <${Icon} name="Search" className="w-5 h-5" />
-                </span>
-                <input
-                  type="text"
-                  value=${searchQuery}
-                  onChange=${(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm nhanh theo Tên hộ vay, Số tài khoản tiền gửi, Mã KH hoặc Mã món vay..."
-                  className="w-full pl-11 pr-10 py-3 rounded-xl border-2 border-slate-200 text-base font-medium text-slate-900 focus:outline-none focus:border-[#007a43] transition"
-                />
-                ${searchQuery &&
-                html`
-                  <button
-                    type="button"
-                    onClick=${() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
-                  >
-                    <${Icon} name="X" className="w-4 h-4" />
-                  </button>
-                `}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              ${[
-                { id: "all", label: "Tất cả", count: summary.totalHouseholds },
-                { id: "unpaid", label: "Chưa nộp", count: summary.unpaidCount },
-                {
-                  id: "paid_vbsp",
-                  label: "QR vào TK VBSP",
-                  count: summary.paidVbspCount
-                },
-                {
-                  id: "paid_leader_qr",
-                  label: "CK Tổ trưởng (Agribank)",
-                  count: summary.paidLeaderQrCount
-                },
-                {
-                  id: "paid_leader_cash",
-                  label: "Tiền mặt (Tổ trưởng)",
-                  count: summary.paidLeaderCashCount
-                },
-                {
-                  id: "exempt",
-                  label: "Đã hết dư nợ - Không thu",
-                  count: summary.exemptZeroDebtCount
-                }
-              ].map((tab) => {
-                const active = statusFilter === tab.id;
-                return html`
-                  <button
-                    key=${tab.id}
-                    type="button"
-                    onClick=${() => setStatusFilter(tab.id)}
-                    className=${`px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                      active
-                        ? "bg-[#007a43] text-white shadow-sm"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    <span>${tab.label}</span>
-                    <span
-                      className=${`px-2 py-0.5 rounded-full text-xs ${
-                        active ? "bg-white/20 text-white" : "bg-white text-slate-700"
-                      }`}
-                    >
-                      ${tab.count}
-                    </span>
-                  </button>
-                `;
-              })}
-            </div>
-          </section>
-
-          <!-- DANH SÁCH HỘ VAY (DESKTOP TABLE + MOBILE CARDS) -->
-          ${filteredHouseholds.length === 0
-            ? html`
-                <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center">
-                  <${Icon} name="Search" className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                  <div className="text-lg font-bold text-slate-700">Không tìm thấy hộ vay phù hợp</div>
-                  <p className="text-sm text-slate-500 mt-1">
-                    Vui lòng kiểm tra lại từ khóa tìm kiếm hoặc chọn bộ lọc "Tất cả".
-                  </p>
-                </div>
-              `
-            : html`
-                <!-- Bảng Desktop (md trở lên) -->
-                <div className="hidden md:block bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 text-xs uppercase tracking-wider">
-                          <th className="py-3.5 px-3 font-bold text-center w-14">STT</th>
-                          <th className="py-3.5 px-3 font-bold min-w-[200px]">Hộ vay & Số TK Tiền gửi</th>
-                          <th className="py-3.5 px-3 font-bold min-w-[250px]">Danh sách món vay (Mẫu 13/TD)</th>
-                          <th className="py-3.5 px-3 font-bold text-right">Lãi tháng này</th>
-                          <th className="py-3.5 px-3 font-bold text-right min-w-[140px]">Tiền gửi TK</th>
-                          <th className="py-3.5 px-3 font-bold text-right min-w-[160px]">Tổng nộp (Làm tròn)</th>
-                          <th className="py-3.5 px-3 font-bold text-center min-w-[235px]">Trạng thái & Thao tác</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 text-sm">
-                        ${filteredHouseholds.map((h) => {
-                          const calc = computeHouseholdTotals(h);
-                          const isPaid = calc.isPaidDot1;
-                          const isMultiLoan = (h.monVay || []).length > 1;
-                          return html`
-                            <tr
-                              key=${h.stt}
-                              className=${`transition-colors ${
-                                isPaid
-                                  ? "bg-emerald-50/75 hover:bg-emerald-50"
-                                  : calc.isZeroDebtNoCollect
-                                  ? "bg-slate-50/80 hover:bg-slate-100/70"
-                                  : "bg-white hover:bg-slate-50/80"
-                              }`}
-                            >
-                              <td className="py-3.5 px-3 text-center font-bold text-slate-600 align-top">
-                                ${String(h.stt).padStart(2, "0")}
-                              </td>
-
-                              <td className="py-3.5 px-3 align-top">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-base font-extrabold text-slate-900">
-                                    ${h.hoTen}
-                                  </span>
-                                  ${isMultiLoan &&
-                                  html`
-                                    <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold">
-                                      ${h.monVay.length} món vay
-                                    </span>
-                                  `}
-                                  ${calc.isLeaderExempt &&
-                                  html`
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
-                                      Tổ trưởng • Gửi TK
-                                    </span>
-                                  `}
-                                  ${calc.isZeroDebtNoCollect &&
-                                  html`
-                                    <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold">
-                                      Hết dư nợ - Không thu
-                                    </span>
-                                  `}
-                                </div>
-                                <div className="text-xs text-slate-500 mt-0.5">
-                                  Mã KH: <span className="font-mono font-semibold">${h.maKhachHang}</span>
-                                </div>
-                                <div className="mt-2 inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1">
-                                  <span className="text-[11px] font-semibold text-emerald-800">TK VBSP:</span>
-                                  <span className="font-mono font-extrabold text-emerald-950 text-sm tracking-wide">
-                                    ${h.soTaiKhoanTienGui}
-                                  </span>
-                                  <${CopyButton}
-                                    text=${h.soTaiKhoanTienGui}
-                                    compact=${true}
-                                    onCopied=${(t) => addToast(`Đã sao chép STK ${h.hoTen}: ${t}`)}
-                                  />
-                                </div>
-                                <div className="text-xs text-slate-500 mt-1 tabular-nums">
-                                  TK kỳ trước: <strong>${formatVND(h.soDuKyTruoc)}</strong>
-                                </div>
-                              </td>
-
-                              <td className="py-3.5 px-3 align-top">
-                                ${h.monVay && h.monVay.length > 0
-                                  ? html`
-                                      <div className="space-y-1.5">
-                                        ${h.monVay.map(
-                                          (m, idx) => html`
-                                            <div
-                                              key=${idx}
-                                              className="bg-slate-50/90 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs"
-                                            >
-                                              <div className="flex items-center justify-between gap-2">
-                                                <div className="flex items-center gap-1.5">
-                                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                                                    ${m.chuongTrinh}
-                                                  </span>
-                                                  <span className="font-mono font-semibold text-slate-700">
-                                                    ${m.maMonVay}
-                                                  </span>
-                                                </div>
-                                                <span className="font-bold text-slate-900 tabular-nums">
-                                                  Lãi: ${formatVND(m.laiThangNay)}
-                                                </span>
-                                              </div>
-                                              <div className="text-slate-500 mt-0.5 flex items-center justify-between">
-                                                <span>Dư nợ: <strong className="text-slate-700">${formatVND(m.duNo)}</strong></span>
-                                                ${m.hanTra ? html`<span>Hạn: ${m.hanTra}</span>` : ""}
-                                              </div>
-                                            </div>
-                                          `
-                                        )}
-                                      </div>
-                                    `
-                                  : html`
-                                      <div className="text-xs text-slate-500 italic py-1">
-                                        ${calc.isLeaderExempt
-                                          ? "Không có dư nợ vay (Tổ trưởng gửi tiết kiệm định kỳ)"
-                                          : "Đã hết dư nợ vay (Không thu tiền gửi hàng tháng)"}
-                                      </div>
-                                    `}
-                              </td>
-
-                              <td className="py-3.5 px-3 text-right align-top">
-                                <div className="font-bold text-slate-900 text-base tabular-nums">
-                                  ${formatVND(calc.tongLai)}
-                                </div>
-                                ${isMultiLoan &&
-                                html`
-                                  <div className="text-[11px] text-purple-700 font-semibold mt-0.5">
-                                    Gộp ${h.monVay.length} món
-                                  </div>
-                                `}
-                              </td>
-
-                              <td className="py-3.5 px-3 text-right align-top">
-                                <${SavingsInlineEditor}
-                                  household=${h}
-                                  readOnly=${isArchivedView}
-                                  locked=${isPaid}
-                                  onSave=${handleUpdateSavings}
-                                />
-                                ${calc.tienTietKiemDot2 > 0 &&
-                                html`
-                                  <div className="text-[11px] font-bold text-amber-700 mt-1 tabular-nums">
-                                    + Đợt 2: ${formatVND(calc.tienTietKiemDot2)}
-                                  </div>
-                                  <div className="text-[11px] font-extrabold text-emerald-800 tabular-nums">
-                                    Tổng TK: ${formatVND(calc.tongTietKiemThucThu)}
-                                  </div>
-                                `}
-                              </td>
-
-                              <td className="py-3.5 px-3 text-right align-top">
-                                <div className="text-lg font-extrabold text-[#007a43] tabular-nums">
-                                  ${formatVND(isPaid ? calc.tongThucThu : calc.tongLamTron)}
-                                </div>
-                                <div className="text-xs text-slate-500 tabular-nums mt-0.5">
-                                  Gốc Đợt 1: ${formatVND(calc.tongGoc)}
-                                  ${calc.chenhLechLamTron > 0
-                                    ? ` (+${formatVND(calc.chenhLechLamTron, false)})`
-                                    : ""}
-                                </div>
-                              </td>
-
-                              <td className="py-3.5 px-3 align-top text-center">
-                                ${isPaid
-                                  ? html`
-                                      <div className="space-y-1.5">
-                                        <button
-                                          type="button"
-                                          onClick=${() => setModalInfo({ stt: h.stt, mode: "dot1" })}
-                                          className="w-full px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-                                        >
-                                          <${Icon} name="Lock" className="w-3.5 h-3.5" />
-                                          <span>Đã hoàn thành kỳ này</span>
-                                        </button>
-                                        <div className="text-[11px] text-emerald-900 font-semibold">
-                                          ${getMethodText(h.paymentStatus)} • ${formatDateTimeVN(h.paidAt)}
-                                        </div>
-                                        ${h.paymentStatus === "paid_vbsp" &&
-                                        !h.reconciled &&
-                                        html`
-                                          <div className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
-                                            Chờ Tổ trưởng đối soát
-                                          </div>
-                                        `}
-                                        <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-                                          ${!isArchivedView &&
-                                          html`
-                                            <button
-                                              type="button"
-                                              onClick=${() => setModalInfo({ stt: h.stt, mode: "dot2" })}
-                                              className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
-                                            >
-                                              <${Icon} name="PlusCircle" className="w-3.5 h-3.5" />
-                                              <span>Nộp thêm TK (Đợt 2)</span>
-                                            </button>
-                                          `}
-                                          <button
-                                            type="button"
-                                            onClick=${() => setReceiptHousehold(h)}
-                                            className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                                          >
-                                            <${Icon} name="Printer" className="w-3.5 h-3.5" />
-                                            <span>Biên lai</span>
-                                          </button>
-                                        </div>
-                                      </div>
-                                    `
-                                  : calc.isZeroDebtNoCollect
-                                  ? html`
-                                      <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold">
-                                        <${Icon} name="Info" className="w-4 h-4 text-slate-500" />
-                                        <span>Đã hết dư nợ - Không thu</span>
-                                      </div>
-                                    `
-                                  : html`
-                                      <div className="space-y-1.5">
-                                        <button
-                                          type="button"
-                                          onClick=${() => setModalInfo({ stt: h.stt, mode: "dot1" })}
-                                          className="w-full px-3 py-2.5 rounded-xl bg-[#007a43] hover:bg-[#006636] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
-                                        >
-                                          <${Icon} name="QrCode" className="w-4 h-4" />
-                                          <span>Nộp tiền / Lấy mã QR</span>
-                                        </button>
-                                        ${!isArchivedView &&
-                                        html`
-                                          <button
-                                            type="button"
-                                            onClick=${() => setQuickCashHousehold(h)}
-                                            className="w-full px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer transition"
-                                          >
-                                            <${Icon} name="Banknote" className="w-3.5 h-3.5 text-amber-700" />
-                                            <span>Tổ trưởng đã thu tiền mặt</span>
-                                          </button>
-                                        `}
-                                      </div>
-                                    `}
-                              </td>
-                            </tr>
-                          `;
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <!-- Danh sách Card cho Điện thoại (< md) -->
-                <div className="md:hidden space-y-3">
-                  ${filteredHouseholds.map((h) => {
-                    const calc = computeHouseholdTotals(h);
-                    const isPaid = calc.isPaidDot1;
-                    const isMultiLoan = (h.monVay || []).length > 1;
-                    return html`
-                      <div
-                        key=${h.stt}
-                        className=${`rounded-2xl p-4 shadow-sm border-2 transition ${
-                          isPaid
-                            ? "bg-emerald-50 border-emerald-400"
-                            : calc.isZeroDebtNoCollect
-                            ? "bg-slate-50 border-slate-200"
-                            : "bg-white border-slate-200"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">
-                                #${String(h.stt).padStart(2, "0")}
-                              </span>
-                              <span className="text-lg font-extrabold text-slate-900">
-                                ${h.hoTen}
-                              </span>
-                            </div>
-                            <div className="text-xs text-slate-500 mt-0.5">
-                              Mã KH: <span className="font-mono">${h.maKhachHang}</span>
-                              ${isMultiLoan ? ` • ${h.monVay.length} món vay` : ""}
-                              ${calc.isLeaderExempt
-                                ? " • Tổ trưởng (Thu TK 150k)"
-                                : calc.isZeroDebtNoCollect
-                                ? " • Đã hết dư nợ - Không thu"
-                                : ""}
-                            </div>
-                          </div>
-                          ${isPaid
-                            ? html`
-                                <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold shrink-0">
-                                  Đã hoàn thành
-                                </span>
-                              `
-                            : calc.isZeroDebtNoCollect &&
-                              html`
-                                <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold shrink-0">
-                                  Không thu
-                                </span>
-                              `}
-                        </div>
-
-                        <!-- Số TK Tiền gửi VBSP nổi bật -->
-                        <div className="mt-3 flex items-center justify-between gap-2 bg-emerald-50/90 border border-emerald-200 rounded-xl px-3 py-2">
-                          <div>
-                            <div className="text-[11px] font-semibold text-emerald-800">Số TK tiền gửi VBSP</div>
-                            <div className="font-mono text-base font-extrabold text-emerald-950 tracking-wider">
-                              ${h.soTaiKhoanTienGui}
-                            </div>
-                          </div>
-                          <${CopyButton}
-                            text=${h.soTaiKhoanTienGui}
-                            compact=${true}
-                            onCopied=${(t) => addToast(`Đã sao chép STK ${h.hoTen}: ${t}`)}
-                          />
-                        </div>
-
-                        <!-- Chi tiết món vay -->
-                        ${h.monVay && h.monVay.length > 0 &&
-                        html`
-                          <div className="mt-2.5 space-y-1.5">
-                            ${h.monVay.map(
-                              (m, i) => html`
-                                <div
-                                  key=${i}
-                                  className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs flex items-center justify-between"
-                                >
-                                  <div>
-                                    <span className="font-bold text-emerald-800">${m.chuongTrinh}</span>
-                                    <span className="text-slate-500 ml-1.5 font-mono">${m.maMonVay}</span>
-                                    <div className="text-slate-500">Dư nợ: ${formatVND(m.duNo)}</div>
-                                  </div>
-                                  <div className="font-bold text-slate-900 tabular-nums">
-                                    Lãi: ${formatVND(m.laiThangNay)}
-                                  </div>
-                                </div>
-                              `
-                            )}
-                          </div>
-                        `}
-
-                        <!-- Bảng tính tiền -->
-                        <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-1.5 text-sm">
-                          <div className="flex justify-between">
-                            <span className="text-slate-600">Lãi tháng này:</span>
-                            <span className="font-bold text-slate-900 tabular-nums">${formatVND(calc.tongLai)}</span>
-                          </div>
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-600">Tiền gửi tiết kiệm Đợt 1:</span>
-                            <${SavingsInlineEditor}
-                              household=${h}
-                              readOnly=${isArchivedView}
-                              locked=${isPaid}
-                              onSave=${handleUpdateSavings}
-                            />
-                          </div>
-                          ${calc.tienTietKiemDot2 > 0 &&
-                          html`
-                            <div className="flex justify-between text-xs text-amber-800 font-bold">
-                              <span>Nộp thêm tiết kiệm (Đợt 2):</span>
-                              <span className="tabular-nums">+${formatVND(calc.tienTietKiemDot2)}</span>
-                            </div>
-                          `}
-                          <div className="flex justify-between text-xs text-slate-500">
-                            <span>Tổng gốc Đợt 1:</span>
-                            <span className="tabular-nums">${formatVND(calc.tongGoc)}</span>
-                          </div>
-                          <div className="flex justify-between items-baseline pt-1">
-                            <span className="font-bold text-slate-900">
-                              ${isPaid ? "Tổng thực thu:" : "Tổng nộp (làm tròn):"}
-                            </span>
-                            <span className="text-xl font-extrabold text-[#007a43] tabular-nums">
-                              ${formatVND(isPaid ? calc.tongThucThu : calc.tongLamTron)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <!-- Nút hành động mobile -->
-                        <div className="mt-3.5">
-                          ${isPaid
-                            ? html`
-                                <div className="text-xs text-emerald-800 mb-2">
-                                  ${getMethodText(h.paymentStatus)} • <strong>${formatDateTimeVN(h.paidAt)}</strong>
-                                </div>
-                                <div className="space-y-2">
-                                  <button
-                                    type="button"
-                                    onClick=${() => setModalInfo({ stt: h.stt, mode: "dot1" })}
-                                    className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
-                                  >
-                                    <${Icon} name="Lock" className="w-4 h-4" />
-                                    <span>Đã hoàn thành kỳ này</span>
-                                  </button>
-                                  <div className="grid grid-cols-2 gap-2">
-                                    ${!isArchivedView &&
-                                    html`
-                                      <button
-                                        type="button"
-                                        onClick=${() => setModalInfo({ stt: h.stt, mode: "dot2" })}
-                                        className="py-2.5 px-2 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1 cursor-pointer"
-                                      >
-                                        <${Icon} name="PlusCircle" className="w-4 h-4" />
-                                        <span>Nộp thêm TK (Đợt 2)</span>
-                                      </button>
-                                    `}
-                                    <button
-                                      type="button"
-                                      onClick=${() => setReceiptHousehold(h)}
-                                      className=${`py-2.5 px-3 rounded-xl bg-white border border-emerald-400 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer ${
-                                        isArchivedView ? "col-span-2" : ""
-                                      }`}
-                                    >
-                                      <${Icon} name="Printer" className="w-4 h-4" />
-                                      <span>Biên lai 01/BL</span>
-                                    </button>
-                                  </div>
-                                </div>
-                              `
-                            : calc.isZeroDebtNoCollect
-                            ? html`
-                                <div className="w-full py-2.5 px-4 rounded-xl bg-slate-200/80 text-slate-700 font-bold text-sm text-center">
-                                  Đã hết dư nợ - Không thu
-                                </div>
-                              `
-                            : html`
-                                <div className="space-y-2">
-                                  <button
-                                    type="button"
-                                    onClick=${() => setModalInfo({ stt: h.stt, mode: "dot1" })}
-                                    className="w-full py-3 px-4 rounded-xl bg-[#007a43] hover:bg-[#006636] text-white font-bold text-base flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-                                  >
-                                    <${Icon} name="QrCode" className="w-5 h-5" />
-                                    <span>Nộp tiền / Lấy mã QR</span>
-                                  </button>
-                                  ${!isArchivedView &&
-                                  html`
-                                    <button
-                                      type="button"
-                                      onClick=${() => setQuickCashHousehold(h)}
-                                      className="w-full py-2.5 px-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-                                    >
-                                      <${Icon} name="Banknote" className="w-4 h-4 text-amber-700" />
-                                      <span>Tổ trưởng đã thu tiền mặt</span>
-                                    </button>
-                                  `}
-                                </div>
-                              `}
-                        </div>
-                      </div>
-                    `;
-                  })}
-                </div>
-              `}
-        </main>
-
-        <!-- FOOTER CỐ ĐỊNH -->
-        <footer className="fixed bottom-0 inset-x-0 z-40 bg-emerald-950/95 backdrop-blur-sm border-t border-emerald-800 py-2.5 px-4 text-center text-xs sm:text-sm text-emerald-50 shadow-lg no-print">
-          <div className="max-w-7xl mx-auto font-semibold tracking-wide">
-            ${COPYRIGHT_TEXT}
-          </div>
-        </footer>
-
-        <!-- MODAL THANH TOÁN ĐỢT 1 & ĐỢT 2 -->
-        ${modalHousehold &&
-        html`
-          <${PaymentModal}
-            household=${modalHousehold}
-            initialMode=${modalInfo ? modalInfo.mode : "dot1"}
-            period=${activePeriod}
-            readOnly=${Boolean(isArchivedView)}
-            onClose=${() => setModalInfo(null)}
-            onUpdateSavings=${handleUpdateSavings}
-            onConfirmDot1=${handleConfirmDot1}
-            onConfirmDot2=${handleConfirmDot2}
-            onToggleReconciled=${handleToggleReconciled}
-            onOpenReceipt=${(h) => {
-              setModalInfo(null);
-              setReceiptHousehold(h);
-            }}
-            onNotify=${(msg) => addToast(msg, "info")}
-          />
-        `}
-
-        <!-- MODAL XÁC NHẬN NHANH TIỀN MẶT TỔ TRƯỞNG -->
-        ${quickCashHousehold &&
-        html`
-          <${QuickCashConfirmModal}
-            household=${quickCashHousehold}
-            period=${activePeriod}
-            onClose=${() => setQuickCashHousehold(null)}
-            onConfirmCash=${(stt, amount, note) =>
-              handleConfirmDot1(stt, "paid_leader_cash", amount, note)
-            }
-          />
-        `}
-
-        <!-- MODAL BIÊN LAI MẪU 01/BL -->
-        ${receiptHousehold &&
-        html`
-          <${ReceiptModal}
-            household=${activeHouseholds.find((x) => x.stt === receiptHousehold.stt) || receiptHousehold}
-            period=${activePeriod}
-            onClose=${() => setReceiptHousehold(null)}
-          />
-        `}
-
-        <!-- MODAL NHẬP BẢNG KÊ THÁNG MỚI -->
-        ${showImportModal &&
-        html`
-          <${ImportModal}
-            currentPeriod=${appState.currentPeriod}
-            currentHouseholds=${appState.households}
-            onClose=${() => setShowImportModal(false)}
-            onApplyImport=${handleApplyImport}
-          />
-        `}
-
-        <!-- MODAL CÀI ĐẶT FIREBASE REALTIME -->
-        ${showFirebaseModal &&
-        html`
-          <${FirebaseConfigModal}
-            currentConfig=${firebaseConfig}
-            syncStatus=${syncStatus}
-            syncMessage=${syncMessage}
-            onClose=${() => setShowFirebaseModal(false)}
-            onSaveConfig=${handleSaveFirebaseConfig}
-            onDisconnect=${handleDisconnectFirebase}
-          />
-        `}
-
-        <!-- TOAST NOTIFICATIONS -->
-        <div className="fixed bottom-14 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full px-3 sm:px-0 pointer-events-none no-print">
-          ${toasts.map(
-            (t) => html`
-              <div
-                key=${t.id}
-                className=${`toast-enter pointer-events-auto rounded-xl shadow-lg px-4 py-3 flex items-center gap-2.5 text-sm font-bold text-white ${
-                  t.type === "info" ? "bg-slate-800" : "bg-[#007a43]"
-                }`}
-              >
-                <${Icon}
-                  name=${t.type === "info" ? "Info" : "CheckCircle2"}
-                  className="w-5 h-5 shrink-0"
-                />
-                <span>${t.message}</span>
-              </div>
-            `
-          )}
-        </div>
-      </div>
-    `;
-  }
-
-  const root = ReactDOM.createRoot(document.getElementById("root"));
-  root.render(html`<${App} />`);
-})();
