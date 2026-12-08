@@ -281,3 +281,223 @@
                 autoComplete="off"
                 value=${username}
                 onChange=${(e) => setUsername(e.target.value)}
+placeholder="Nhập tên đăng nhập"
+className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#007a43]"
+/>
+Mật khẩu
+<input
+type=${showPass ? "text" : "password"}
+autoComplete="off"
+value=${password}
+onChange=${(e) => setPassword(e.target.value)}
+placeholder="Nhập mật khẩu"
+className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border-2 border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#007a43]"
+/>
+<button
+type="button"
+onClick=${() => setShowPass(!showPass)}
+className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+tabIndex="-1"
+>
+<${Icon} name=${showPass ? "EyeOff" : "Eye"} className="w-4 h-4" />
+
+
+${error &&
+html<div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3 text-xs font-bold flex items-center gap-2"> <${Icon} name="AlertCircle" className="w-4 h-4 shrink-0 text-rose-600" /> <span>${error}</span> </div>}
+Đóng
+
+
+<${Icon} name="LogIn" className="w-4 h-4" />
+Đăng nhập
+
+
+
+
+
+`;
+}
+// Modal Sửa Dư nợ / Lãi / Số TK dành riêng cho Tổ trưởng
+function EditHouseholdDebtModal({ household, period, onClose, onSaveEdit }) {
+const [soTaiKhoanTienGui, setSoTaiKhoanTienGui] = useState(
+household.soTaiKhoanTienGui || ""
+);
+const [monVayList, setMonVayList] = useState(() =>
+Array.isArray(household.monVay)
+? household.monVay.map((m) => ({
+...m,
+duNo: String(m.duNo || 0),
+laiThangNay: String(m.laiThangNay || 0)
+}))
+: []
+);
+const handleLoanFieldChange = (index, field, value) => {
+const cleanDigits = String(value).replace(/[^\d]/g, "");
+setMonVayList((prev) =>
+prev.map((item, idx) =>
+idx === index ? { ...item, [field]: cleanDigits } : item
+)
+);
+};
+const handleSubmit = (e) => {
+e.preventDefault();
+const updatedLoans = monVayList.map((m) => ({
+...m,
+duNo: Math.max(0, parseInt(m.duNo, 10) || 0),
+laiThangNay: Math.max(0, parseInt(m.laiThangNay, 10) || 0)
+}));
+onSaveEdit(household.stt, {
+soTaiKhoanTienGui: soTaiKhoanTienGui.trim(),
+monVay: updatedLoans
+});
+onClose();
+};
+const totalNewDebt = monVayList.reduce(
+(sum, m) => sum + (parseInt(m.duNo, 10) || 0),
+0
+);
+const totalNewInterest = monVayList.reduce(
+(sum, m) => sum + (parseInt(m.laiThangNay, 10) || 0),
+0
+);
+return html`
+
+<div
+className="bg-white rounded-2xl shadow-2xl w-full max-w-xl my-4 overflow-hidden border border-emerald-100"
+onClick=${(e) => e.stopPropagation()}
+>
+
+
+
+<${Icon} name="Pencil" className="w-5 h-5" />
+Chỉnh sửa Dư nợ & Số liệu hộ vay
+Hộ: \({household.hoTen}</strong> (STT #\){household.stt}) • Kỳ Tháng ${period}
+<${Icon} name="X" className="w-5 h-5" />
+
+Số tài khoản tiền gửi VBSP:
+<input
+type="text"
+required
+value=${soTaiKhoanTienGui}
+onChange=${(e) => setSoTaiKhoanTienGui(e.target.value)}
+className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 font-mono font-bold text-slate-900 focus:outline-none focus:border-[#007a43]"
+/>
+Danh sách món vay (${monVayList.length} món):
+
+${monVayList.length === 0
+? html<div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600"> Hộ này hiện không có món vay nào trong danh sách. </div>
+: monVayList.map(
+(m, idx) => html`
+
+
+
+${m.chuongTrinh}
+
+
+Mã món: ${m.maMonVay}
+
+
+
+Dư nợ hiện tại (VNĐ):
+<input
+type="number"
+min="0"
+step="1000"
+value=${m.duNo}
+onChange=${(e) =>
+handleLoanFieldChange(idx, "duNo", e.target.value)
+}
+className="w-full px-3 py-2 rounded-lg border-2 border-slate-200 bg-white font-bold text-slate-900 tabular-nums focus:outline-none focus:border-[#007a43]"
+/>
+
+Lãi tháng này (VNĐ):
+<input
+type="number"
+min="0"
+step="1"
+value=${m.laiThangNay}
+onChange=${(e) =>
+handleLoanFieldChange(idx, "laiThangNay", e.target.value)
+}
+className="w-full px-3 py-2 rounded-lg border-2 border-slate-200 bg-white font-bold text-slate-900 tabular-nums focus:outline-none focus:border-[#007a43]"
+/>
+
+
+
+`
+)}
+Tổng dư nợ sau chỉnh sửa:
+${formatVND(totalNewDebt)}
+
+
+Tổng lãi tháng sau chỉnh sửa:
+${formatVND(totalNewInterest)}
+
+${totalNewDebt === 0 &&
+household.maKhachHang !== "KH0138714-56" &&
+html<div className="text-xs text-amber-800 font-semibold pt-1"> * Dư nợ = 0đ: Hộ sẽ tự động chuyển sang diện "Đã hết dư nợ - Không thu". </div>}
+Hủy
+
+
+<${Icon} name="CheckCircle2" className="w-4 h-4" />
+Lưu thay đổi
+
+
+
+
+
+`;
+}
+// Modal Cài đặt Kết nối Đồng bộ Firebase Realtime
+function FirebaseConfigModal({ currentConfig, syncStatus, syncMessage, onClose, onSaveConfig, onDisconnect }) {
+const [configText, setConfigText] = useState(
+currentConfig ? JSON.stringify(currentConfig, null, 2) : ""
+);
+const [err, setErr] = useState("");
+const [connecting, setConnecting] = useState(false);
+const handleSubmit = async () => {
+setErr("");
+try {
+const parsed = FirebaseSync.parseConfigInput(configText);
+setConnecting(true);
+await onSaveConfig(parsed);
+setConnecting(false);
+onClose();
+} catch (e) {
+setConnecting(false);
+setErr(e.message || "Cấu hình không hợp lệ.");
+}
+};
+return html`
+
+<div
+className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-4 overflow-hidden border border-emerald-100"
+onClick=${(e) => e.stopPropagation()}
+>
+
+
+
+<${Icon} name="Cloud" className="w-5 h-5" />
+Cài đặt Kết nối Đồng bộ Realtime (Firebase)
+Giúp Tổ trưởng và toàn bộ 58 hộ xem & cập nhật trạng thái nộp tiền tức thì trên mọi điện thoại
+<${Icon} name="X" className="w-5 h-5" />
+
+<div
+className=${rounded-xl p-3.5 border flex items-center justify-between gap-3 ${ syncStatus === "connected" ? "bg-emerald-50 border-emerald-200 text-emerald-900" : syncStatus === "error" ? "bg-rose-50 border-rose-200 text-rose-900" : "bg-amber-50 border-amber-200 text-amber-900" }}
+>
+
+<span
+className=${w-3 h-3 rounded-full shrink-0 ${ syncStatus === "connected" ? "bg-emerald-600 animate-pulse" : syncStatus === "error" ? "bg-rose-600" : "bg-amber-500" }}
+>
+
+
+${syncStatus === "connected"
+? "Đang đồng bộ Realtime qua Firebase"
+: syncStatus === "error"
+? "Lỗi kết nối Firebase"
+: "Đang chạy chế độ cục bộ (LocalStorage)"}
+
+${syncMessage}
+
+
+${currentConfig &&
+html<button type="button" onClick=${() => { onDisconnect(); setConfigText(""); }} className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold text-xs cursor-pointer shrink-0" > Ngắt đồng bộ </button>}
