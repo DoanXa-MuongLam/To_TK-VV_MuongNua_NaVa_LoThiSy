@@ -282,7 +282,7 @@
                 Mật khẩu
               </label>
               <div className="relative">
-  // Modal Thanh toán: Hỗ trợ Đợt 1 (3 hình thức + khóa sau khi nộp) & Đợt 2 (Chỉ gửi tiết kiệm)
+  // Modal Thanh toán: Hỗ trợ Đợt 1 & Đợt 2 (Chỉ gửi tiết kiệm)
   function PaymentModal({
     household,
     initialMode = "dot1",
@@ -499,3 +499,199 @@
                           <button
                             type="button"
                             onClick=${() => setModalMode("dot2")}
+  // Modal Biên lai điện tử (Mẫu 01/BL)
+  function ReceiptModal({ household, period, onClose }) {
+    const calc = computeHouseholdTotals(household);
+    const actualPaidTotal = calc.isPaidDot1 ? calc.tongThucThu : calc.tongLamTron;
+    const receiptCode = `${GROUP_INFO.maTo}-${String(period).replace(/\D/g, "")}-${String(household.stt).padStart(2, "0")}`;
+    const methodText = getMethodText(household.paymentStatus);
+
+    return html`
+      <div
+        className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto print-only-container"
+        onClick=${onClose}
+      >
+        <div
+          className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-4 overflow-hidden"
+          onClick=${(e) => e.stopPropagation()}
+        >
+          <div className="bg-slate-800 text-white px-5 py-3 flex items-center justify-between no-print">
+            <div className="font-bold flex items-center gap-2">
+              <${Icon} name="Receipt" className="w-5 h-5 text-emerald-400" />
+              <span>Biên lai thu lãi & tiền gửi tiết kiệm (Mẫu 01/BL)</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick=${() => window.print()}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center gap-1.5 cursor-pointer"
+              >
+                <${Icon} name="Printer" className="w-4 h-4" />
+                <span>In Biên lai</span>
+              </button>
+              <button
+                type="button"
+                onClick=${onClose}
+                className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
+              >
+                <${Icon} name="X" className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-6 sm:p-8 receipt-paper text-slate-900">
+            <div className="flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src="assets/vbsp-logo.jpg"
+                  alt="Logo VBSP"
+                  className="w-12 h-12 rounded-xl object-cover border border-slate-200"
+                />
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                    NGÂN HÀNG CHÍNH SÁCH XÃ HỘI
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900">
+                    ${GROUP_INFO.donVi}
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    Tổ TK&VV: <strong>${GROUP_INFO.maTo}</strong> • ${GROUP_INFO.diaChi}
+                  </div>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-xs font-bold">Mẫu số: 01/BL</div>
+                <div className="text-xs text-slate-600 mt-0.5">
+                  Số BL: <strong className="font-mono">${receiptCode}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="text-center my-4">
+              <h2 className="text-lg sm:text-xl font-extrabold uppercase tracking-wide">
+                BIÊN LAI THU TIỀN LÃI VÀ TIỀN GỬI TIẾT KIỆM
+              </h2>
+              <div className="text-sm font-semibold text-slate-700 mt-0.5">
+                Kỳ thu: Tháng ${period}
+                ${household.paidAt ? ` • Ngày thu Đợt 1: ${formatDateTimeVN(household.paidAt)}` : ""}
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm space-y-1.5 mb-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div>Họ tên người vay / gửi: <strong>${household.hoTen}</strong></div>
+                <div>Mã khách hàng: <strong className="font-mono">${household.maKhachHang}</strong></div>
+                <div>Số TK tiền gửi VBSP: <strong className="font-mono">${household.soTaiKhoanTienGui}</strong></div>
+                <div>Hội quản lý: <strong>${GROUP_INFO.hoiQuanLy}</strong></div>
+              </div>
+              <div>Hình thức nộp Đợt 1: <strong>${methodText}</strong></div>
+              ${household.note ? html`<div>Ghi chú: <em>${household.note}</em></div>` : ""}
+            </div>
+
+            <table className="w-full text-sm border-collapse border border-slate-300 mb-4">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-300 px-2.5 py-2 text-left">Nội dung thu / Mã món vay</th>
+                  <th className="border border-slate-300 px-2.5 py-2 text-center">Chương trình</th>
+                  <th className="border border-slate-300 px-2.5 py-2 text-right">Dư nợ (đ)</th>
+                  <th className="border border-slate-300 px-2.5 py-2 text-right">Số tiền thu (đ)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${household.monVay && household.monVay.length > 0
+                  ? household.monVay.map(
+                      (m, idx) => html`
+                        <tr key=${idx}>
+                          <td className="border border-slate-300 px-2.5 py-1.5">
+                            Thu lãi món vay <span className="font-mono font-semibold">${m.maMonVay}</span>
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 text-center font-semibold">
+                            ${m.chuongTrinh}
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 text-right tabular-nums">
+                            ${formatVND(m.duNo, false)}
+                          </td>
+                          <td className="border border-slate-300 px-2.5 py-1.5 text-right font-semibold tabular-nums">
+                            ${formatVND(m.laiThangNay, false)}
+                          </td>
+                        </tr>
+                      `
+                    )
+                  : html`
+                      <tr>
+                        <td className="border border-slate-300 px-2.5 py-1.5 text-slate-600" colSpan="3">
+                          Thu tiền lãi vay (Không có dư nợ)
+                        </td>
+                        <td className="border border-slate-300 px-2.5 py-1.5 text-right tabular-nums">0</td>
+                      </tr>
+                    `}
+                <tr>
+                  <td className="border border-slate-300 px-2.5 py-1.5" colSpan="3">
+                    Thu tiền gửi tiết kiệm Đợt 1 tháng ${period} (TK ${household.soTaiKhoanTienGui})
+                  </td>
+                  <td className="border border-slate-300 px-2.5 py-1.5 text-right font-semibold tabular-nums">
+                    ${formatVND(calc.tienTietKiem, false)}
+                  </td>
+                </tr>
+                ${calc.tienTietKiemDot2 > 0 &&
+                html`
+                  <tr className="bg-amber-50/70">
+                    <td className="border border-slate-300 px-2.5 py-1.5" colSpan="3">
+                      Nộp thêm tiền gửi tiết kiệm Đợt 2 (${calc.dot2Deposits.length} lần)
+                    </td>
+                    <td className="border border-slate-300 px-2.5 py-1.5 text-right font-bold text-amber-900 tabular-nums">
+                      ${formatVND(calc.tienTietKiemDot2, false)}
+                    </td>
+                  </tr>
+                `}
+                <tr className="bg-emerald-50">
+                  <td className="border border-slate-300 px-2.5 py-2 text-right font-extrabold text-emerald-950" colSpan="3">
+                    Tổng số tiền thực thu trong tháng (Đợt 1 + Đợt 2):
+                  </td>
+                  <td className="border border-slate-300 px-2.5 py-2 text-right font-extrabold text-emerald-800 text-base tabular-nums">
+                    ${formatVND(actualPaidTotal)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div className="text-sm mb-6">
+              Số tiền viết bằng chữ: <strong className="italic">${numberToVietnameseWords(actualPaidTotal)}</strong>.
+            </div>
+
+            <div className="grid grid-cols-2 gap-6 text-center text-sm pt-2">
+              <div>
+                <div className="font-bold">NGƯỜI NỘP TIỀN</div>
+                <div className="text-xs text-slate-500">(Ký, ghi rõ họ tên)</div>
+                <div className="h-14"></div>
+                <div className="font-bold">${household.hoTen}</div>
+              </div>
+              <div>
+                <div className="font-bold">TỔ TRƯỞNG TỔ TK&VV</div>
+                <div className="text-xs text-slate-500">(Ký, ghi rõ họ tên)</div>
+                <div className="h-14 flex items-center justify-center">
+                  ${calc.isPaidDot1 &&
+                  html`
+                    <span className="px-3 py-1 border-2 border-emerald-600 text-emerald-700 font-extrabold text-xs uppercase rounded -rotate-6">
+                      ĐÃ THU ĐỦ
+                    </span>
+                  `}
+                </div>
+                <div className="font-bold">${GROUP_INFO.toTruong}</div>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-3 border-t border-slate-200 text-center text-[11px] font-semibold text-slate-600">
+              ${COPYRIGHT_TEXT}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Modal Nhập Bảng kê tháng mới
+  function ImportModal({ currentPeriod, currentHouseholds, onClose, onApplyImport }) {
+    const [newPeriod, setNewPeriod] = useState(getNextPeriod(currentPeriod));
+    const [loading, setLoading] = useState(false);
+    const [errorMsg, setErrorMsg] = useState("");
