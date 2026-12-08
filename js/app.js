@@ -499,7 +499,7 @@
                           <button
                             type="button"
                             onClick=${() => setModalMode("dot2")}
-  // Modal Biên lai điện tử (Mẫu 01/BL)
+  // Modal Biên lai điện tử (Mô phỏng Mẫu 01/BL của VBSP)
   function ReceiptModal({ household, period, onClose }) {
     const calc = computeHouseholdTotals(household);
     const actualPaidTotal = calc.isPaidDot1 ? calc.tongThucThu : calc.tongLamTron;
@@ -663,13 +663,13 @@
               <div>
                 <div className="font-bold">NGƯỜI NỘP TIỀN</div>
                 <div className="text-xs text-slate-500">(Ký, ghi rõ họ tên)</div>
-                <div className="h-14"></div>
+                <div className="h-16"></div>
                 <div className="font-bold">${household.hoTen}</div>
               </div>
               <div>
                 <div className="font-bold">TỔ TRƯỞNG TỔ TK&VV</div>
                 <div className="text-xs text-slate-500">(Ký, ghi rõ họ tên)</div>
-                <div className="h-14 flex items-center justify-center">
+                <div className="h-16 flex items-center justify-center">
                   ${calc.isPaidDot1 &&
                   html`
                     <span className="px-3 py-1 border-2 border-emerald-600 text-emerald-700 font-extrabold text-xs uppercase rounded -rotate-6">
@@ -694,4 +694,298 @@
   function ImportModal({ currentPeriod, currentHouseholds, onClose, onApplyImport }) {
     const [newPeriod, setNewPeriod] = useState(getNextPeriod(currentPeriod));
     const [loading, setLoading] = useState(false);
-    const [errorMsg, setErrorMsg] = useState("");
+  // Ứng dụng chính
+  function App() {
+    const [appState, setAppState] = useState(loadInitialState);
+    const [isAdmin, setIsAdmin] = useState(() => {
+      try {
+        return localStorage.getItem(ADMIN_AUTH_KEY) === "true";
+      } catch (e) {
+        return false;
+      }
+    });
+    const [showLoginModal, setShowLoginModal] = useState(false);
+    const [editingHousehold, setEditingHousehold] = useState(null);
+    const [viewingPeriod, setViewingPeriod] = useState("ACTIVE");
+    const [searchQuery, setSearchQuery] = useState("");
+    const [statusFilter, setStatusFilter] = useState("all");
+    const [modalInfo, setModalInfo] = useState(null);
+    const [quickCashHousehold, setQuickCashHousehold] = useState(null);
+    const [receiptHousehold, setReceiptHousehold] = useState(null);
+    const [showImportModal, setShowImportModal] = useState(false);
+    const [showFirebaseModal, setShowFirebaseModal] = useState(false);
+    const [showAllLogs, setShowAllLogs] = useState(false);
+    const [toasts, setToasts] = useState([]);
+
+    const [firebaseConfig, setFirebaseConfig] = useState(() => FirebaseSync.loadSavedConfig());
+    const [syncStatus, setSyncStatus] = useState("local");
+    const [syncMessage, setSyncMessage] = useState("Dữ liệu lưu cục bộ trên trình duyệt này");
+
+    const addToast = (message, type = "success") => {
+      const id = Date.now() + Math.random();
+      setToasts((prev) => [...prev, { id, message, type }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4000);
+    };
+
+    const handleAdminLoginSuccess = () => {
+      try {
+        localStorage.setItem(ADMIN_AUTH_KEY, "true");
+      } catch (e) {}
+      setIsAdmin(true);
+      setShowLoginModal(false);
+      addToast("Đăng nhập chế độ Quản trị Tổ trưởng thành công!", "success");
+    };
+
+    const handleAdminLogout = () => {
+      try {
+        localStorage.removeItem(ADMIN_AUTH_KEY);
+      } catch (e) {}
+      setIsAdmin(false);
+      addToast("Đã đăng xuất chế độ Quản trị.", "info");
+    };
+
+    useEffect(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.error("Lỗi lưu LocalStorage:", e);
+      }
+    }, [appState]);
+
+    useEffect(() => {
+      if (!firebaseConfig) {
+        FirebaseSync.disconnect();
+        setSyncStatus("local");
+        setSyncMessage("Chưa cấu hình đám mây — Đang dùng LocalStorage");
+        return;
+      }
+
+      FirebaseSync.connect(firebaseConfig, appState, {
+        onStatusChange: (status, msg) => {
+          setSyncStatus(status);
+          setSyncMessage(msg);
+        },
+        onRemoteState: (remoteVal, isFromSelf) => {
+          const normalizedHouseholds = Array.isArray(remoteVal.households)
+            ? normalizeHouseholdsWithRules(remoteVal.households)
+            : null;
+          setAppState((prev) => ({
+            currentPeriod: remoteVal.currentPeriod || prev.currentPeriod,
+            households: normalizedHouseholds || prev.households,
+            archivedPeriods: remoteVal.archivedPeriods || {},
+            activityLogs: Array.isArray(remoteVal.activityLogs) ? remoteVal.activityLogs : []
+          }));
+          if (!isFromSelf && Array.isArray(remoteVal.activityLogs) && remoteVal.activityLogs.length > 0) {
+            const latest = remoteVal.activityLogs[0];
+            addToast(
+              `🔔 ${latest.hoTen} vừa ${latest.phase === 2 ? "nộp thêm Đợt 2" : latest.phase === 0 ? "được hủy nộp" : "nộp"} ${formatVND(latest.amount)}`,
+              "info"
+            );
+          }
+        }
+      });
+
+      return () => FirebaseSync.disconnect();
+    }, [firebaseConfig]);
+
+    const commitStateChange = (updater) => {
+      setAppState((prev) => {
+        const next = updater(prev);
+        if (firebaseConfig) {
+          FirebaseSync.pushState(next);
+        }
+        return next;
+      });
+    };
+
+    const handleSaveFirebaseConfig = async (cfg) => {
+      FirebaseSync.saveConfig(cfg);
+      setFirebaseConfig(cfg);
+      addToast("Đã lưu cấu hình Firebase! Đang đồng bộ Realtime...", "success");
+    };
+
+    const handleDisconnectFirebase = () => {
+      FirebaseSync.disconnect();
+      FirebaseSync.saveConfig(null);
+      setFirebaseConfig(null);
+      setSyncStatus("local");
+      setSyncMessage("Đã ngắt đồng bộ — Đang dùng LocalStorage");
+      addToast("Đã chuyển sang chế độ lưu trữ cục bộ.", "info");
+    };
+
+    const isArchivedView =
+      viewingPeriod !== "ACTIVE" && appState.archivedPeriods[viewingPeriod];
+    const activePeriod = isArchivedView
+      ? appState.archivedPeriods[viewingPeriod].period
+      : appState.currentPeriod;
+    const activeHouseholds = isArchivedView
+      ? appState.archivedPeriods[viewingPeriod].households
+      : appState.households;
+    const activeLogs = isArchivedView
+      ? appState.archivedPeriods[viewingPeriod].activityLogs || []
+      : (appState.activityLogs || []).filter((l) => l.period === appState.currentPeriod);
+
+    const handleUpdateSavings = (stt, newSavings) => {
+      if (isArchivedView) return;
+      commitStateChange((prev) => ({
+        ...prev,
+        households: prev.households.map((h) => {
+          if (h.stt !== stt || isPaidStatus(h.paymentStatus)) return h;
+          return { ...h, tienTietKiem: newSavings };
+        })
+      }));
+    };
+
+    const handleConfirmDot1 = (stt, method, amountRounded, note) => {
+      if (isArchivedView) return;
+      const nowIso = new Date().toISOString();
+      let targetName = "";
+
+      commitStateChange((prev) => {
+        const updatedHouseholds = prev.households.map((h) => {
+          if (h.stt !== stt || isPaidStatus(h.paymentStatus)) return h;
+          targetName = h.hoTen;
+          return {
+            ...h,
+            paymentStatus: method,
+            paidAt: nowIso,
+            paidAmount: amountRounded,
+            reconciled: method !== "paid_vbsp",
+            note: note || ""
+          };
+        });
+
+        if (!targetName) return prev;
+        const logItem = {
+          id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          period: prev.currentPeriod,
+          stt,
+          hoTen: targetName,
+          phase: 1,
+          method,
+          amount: amountRounded,
+          createdAt: nowIso,
+          note: note || ""
+        };
+
+        return {
+          ...prev,
+          households: updatedHouseholds,
+          activityLogs: [logItem, ...(prev.activityLogs || [])].slice(0, 120)
+        };
+      });
+
+      setQuickCashHousehold(null);
+      if (targetName) {
+        addToast(
+          `Đã hoàn thành Đợt 1 hộ ${targetName}: ${formatVND(amountRounded)} (${getMethodText(method)})!`,
+          "success"
+        );
+      }
+    };
+
+    const handleConfirmDot2 = (stt, method, dot2Amount, note) => {
+      if (isArchivedView) return;
+      const nowIso = new Date().toISOString();
+      let targetName = "";
+
+      commitStateChange((prev) => {
+        const updatedHouseholds = prev.households.map((h) => {
+          if (h.stt !== stt || !isPaidStatus(h.paymentStatus)) return h;
+          targetName = h.hoTen;
+          const prevDot2 = Array.isArray(h.dot2Deposits) ? h.dot2Deposits : [];
+          return {
+            ...h,
+            dot2Deposits: [
+              ...prevDot2,
+              {
+                id: "d2_" + Date.now(),
+                amount: dot2Amount,
+                method,
+                paidAt: nowIso,
+                note: note || ""
+              }
+            ]
+          };
+        });
+
+        if (!targetName) return prev;
+        const logItem = {
+          id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          period: prev.currentPeriod,
+          stt,
+          hoTen: targetName,
+          phase: 2,
+          method,
+          amount: dot2Amount,
+          createdAt: nowIso,
+          note: note || ""
+        };
+
+        return {
+          ...prev,
+          households: updatedHouseholds,
+          activityLogs: [logItem, ...(prev.activityLogs || [])].slice(0, 120)
+        };
+      });
+
+      if (targetName) {
+        addToast(
+          `Đã ghi nhận Đợt 2 hộ ${targetName} gửi thêm ${formatVND(dot2Amount)}!`,
+          "success"
+        );
+      }
+    };
+
+    // Quyền Tổ trưởng: Hủy xác nhận nộp tiền để mở khóa nộp lại
+    const handleCancelPayment = (household) => {
+      if (!isAdmin || isArchivedView) return;
+      const ok = window.confirm(
+        `Bạn có chắc chắn muốn HỦY xác nhận đã nộp của hộ ${household.hoTen} (STT #${household.stt}) để mở khóa nộp lại không?`
+      );
+      if (!ok) return;
+
+      const nowIso = new Date().toISOString();
+      const calc = computeHouseholdTotals(household);
+      const revertedAmt = calc.tongThucThu;
+
+      commitStateChange((prev) => {
+        const updatedHouseholds = prev.households.map((h) => {
+          if (h.stt !== household.stt) return h;
+          return {
+            ...h,
+            paymentStatus: "unpaid",
+            paidAt: null,
+            paidAmount: null,
+            reconciled: false,
+            dot2Deposits: [],
+            note: ""
+          };
+        });
+
+        const logItem = {
+          id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          period: prev.currentPeriod,
+          stt: household.stt,
+          hoTen: household.hoTen,
+          phase: 0,
+          method: "cancelled",
+          amount: revertedAmt,
+          createdAt: nowIso,
+          note: "Tổ trưởng hủy xác nhận nộp sai"
+        };
+
+        return {
+          ...prev,
+          households: updatedHouseholds,
+          activityLogs: [logItem, ...(prev.activityLogs || [])].slice(0, 120)
+        };
+      });
+
+      addToast(`⚠️ Tổ trưởng đã hủy xác nhận nộp tiền của hộ ${household.hoTen}.`, "info");
+    };
+
+    // Quyền Tổ trưởng: Lưu chỉnh sửa Dư nợ / Lãi / Số TK
+    const handleSaveEditedHousehold = (stt, updates) => {
