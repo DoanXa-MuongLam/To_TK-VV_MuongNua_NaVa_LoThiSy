@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản lý Thu lãi & Tiền gửi Tiết kiệm | Tổ TK&VV 0138714 - VBSP Sông Mã</title>
+  <link rel="icon" type="image/jpeg" href="assets/vbsp-logo.jpg" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Custom Styles & Print CSS -->
+  <link rel="stylesheet" href="css/styles.css" />
+
+  <!-- React 18 + HTM + Lucide Icons -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+
+  <!-- Firebase Realtime Database SDK (Compat v10 - hỗ trợ GitHub Pages & đồng bộ đa thiết bị) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+
+  <!-- SheetJS (Excel .xlsx / .csv) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- PDF.js (Đọc bảng kê Mẫu 13/TD PDF) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+  </script>
+</head>
+<body class="bg-[#f4f7f5] text-slate-900">
+  <div id="root">
+    <div class="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+      <div class="w-12 h-12 border-4 border-[#007a43] border-t-transparent rounded-full animate-spin mb-4"></div>
+      <div class="text-lg font-bold text-slate-700">Đang tải dữ liệu Tổ TK&VV 0138714...</div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/firebaseSync.js"></script>
+  <script src="js/importExport.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
