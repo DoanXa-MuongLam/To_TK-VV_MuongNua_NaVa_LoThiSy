@@ -448,7 +448,7 @@ window.INITIAL_HOUSEHOLDS = [
     soTaiKhoanTienGui: "7062014211",
     soDuKyTruoc: 3111511,
     monVay: [
-      { maMonVay: "0726980399", chuongTrinh: "GQVL", duNo: 99000000, hanTra: "11/28", laiThangNay: 304649 }
+      { maMonVay: "0726980399", chuongTrinh: "GQVL", duNo: 90000000, hanTra: "11/28", laiThangNay: 304649 }
     ]
   },
   {

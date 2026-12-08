@@ -54,9 +54,22 @@
         official && h.maKhachHang === official.maKhachHang
           ? official.soTaiKhoanTienGui
           : h.soTaiKhoanTienGui;
+      const syncedMonVay = Array.isArray(h.monVay)
+        ? h.monVay.map((m) => {
+            if (
+              h.maKhachHang === "KH0138714-42" &&
+              m.maMonVay === "0726980399" &&
+              Number(m.duNo) === 99000000
+            ) {
+              return { ...m, duNo: 90000000 };
+            }
+            return m;
+          })
+        : [];
       const candidate = {
         ...h,
         soTaiKhoanTienGui: syncedAcc,
+        monVay: syncedMonVay,
         dot2Deposits: Array.isArray(h.dot2Deposits) ? h.dot2Deposits : [],
         reconciled: Boolean(h.reconciled)
       };
@@ -90,7 +103,7 @@
         if (parsed && Array.isArray(parsed.households) && parsed.households.length > 0) {
           return {
             currentPeriod: parsed.currentPeriod || GROUP_INFO.initialPeriod,
-            households: parsed.households,
+            households: normalizeHouseholdsWithRules(parsed.households),
             archivedPeriods: parsed.archivedPeriods || {},
             activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : []
           };
@@ -1766,14 +1779,30 @@
           setSyncMessage(msg);
         },
         onRemoteState: (remoteVal, isFromSelf) => {
-          setAppState((prev) => ({
-            currentPeriod: remoteVal.currentPeriod || prev.currentPeriod,
-            households: Array.isArray(remoteVal.households)
-              ? normalizeHouseholdsWithRules(remoteVal.households)
-              : prev.households,
-            archivedPeriods: remoteVal.archivedPeriods || {},
-            activityLogs: Array.isArray(remoteVal.activityLogs) ? remoteVal.activityLogs : []
-          }));
+          const normalizedHouseholds = Array.isArray(remoteVal.households)
+            ? normalizeHouseholdsWithRules(remoteVal.households)
+            : null;
+          const hadOldCaThiTheDebt =
+            Array.isArray(remoteVal.households) &&
+            remoteVal.households.some(
+              (h) =>
+                h.maKhachHang === "KH0138714-42" &&
+                Array.isArray(h.monVay) &&
+                h.monVay.some((m) => m.maMonVay === "0726980399" && Number(m.duNo) === 99000000)
+            );
+
+          setAppState((prev) => {
+            const nextState = {
+              currentPeriod: remoteVal.currentPeriod || prev.currentPeriod,
+              households: normalizedHouseholds || prev.households,
+              archivedPeriods: remoteVal.archivedPeriods || {},
+              activityLogs: Array.isArray(remoteVal.activityLogs) ? remoteVal.activityLogs : []
+            };
+            if (hadOldCaThiTheDebt) {
+              FirebaseSync.pushState(nextState);
+            }
+            return nextState;
+          });
           if (!isFromSelf && Array.isArray(remoteVal.activityLogs) && remoteVal.activityLogs.length > 0) {
             const latest = remoteVal.activityLogs[0];
             addToast(
