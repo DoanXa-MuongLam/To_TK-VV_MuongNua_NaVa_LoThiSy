@@ -35,11 +35,9 @@
   const GROUP_INFO = window.VBSP_GROUP_INFO;
   const STORAGE_KEY = "vbsp_to_0138714_state_v3";
   const LEGACY_KEYS = ["vbsp_to_0138714_state_v2", "vbsp_to_0138714_state_v1"];
-  const ADMIN_AUTH_KEY = "vbsp_to_0138714_admin_auth_v1";
-  const ADMIN_CREDENTIALS = {
-    username: "QuyenSy",
-    password: "Quyen@sy93"
-  };
+  const ADMIN_AUTH_KEY = "vbsp_to_0138714_admin_logged_in";
+  const ADMIN_USER = "QuyenSy";
+  const ADMIN_PASS = "Quyen@sy93";
   const COPYRIGHT_TEXT =
     "© Bản quyền ứng dụng được thiết kế bởi đồng chí LÒ MẠNH QUYỀN - Tổ TK&VV Bản Mường Nưa, Mường Lầm, Sông Mã, Sơn La";
 
@@ -50,28 +48,15 @@
     return "Chưa xác nhận";
   }
 
-  // Chuẩn hóa danh sách hộ theo số TK chuẩn & quy tắc miễn thu hộ hết dư nợ (trừ Tổ trưởng Lò Thị Sỹ)
   function normalizeHouseholdsWithRules(list) {
     const officialByStt = new Map(window.INITIAL_HOUSEHOLDS.map((x) => [x.stt, x]));
     return list.map((h) => {
       const official = officialByStt.get(h.stt);
       const syncedAcc =
-        official && h.maKhachHang === official.maKhachHang && !h._customAccountEdited
+        official && h.maKhachHang === official.maKhachHang
           ? official.soTaiKhoanTienGui
           : h.soTaiKhoanTienGui;
-      const syncedMonVay = Array.isArray(h.monVay)
-        ? h.monVay.map((m) => {
-            if (
-              !h._customDebtEdited &&
-              h.maKhachHang === "KH0138714-42" &&
-              m.maMonVay === "0726980399" &&
-              Number(m.duNo) === 99000000
-            ) {
-              return { ...m, duNo: 90000000 };
-            }
-            return m;
-          })
-        : [];
+      const syncedMonVay = Array.isArray(h.monVay) ? h.monVay : [];
       const candidate = {
         ...h,
         soTaiKhoanTienGui: syncedAcc,
@@ -92,7 +77,7 @@
     return window.INITIAL_HOUSEHOLDS.map((h) => ({
       ...h,
       tienTietKiem: getDefaultSavingsForHousehold(h),
-      paymentStatus: "unpaid", // "unpaid" | "paid_vbsp" | "paid_leader_qr" | "paid_leader_cash"
+      paymentStatus: "unpaid",
       paidAt: null,
       paidAmount: null,
       reconciled: false,
@@ -141,7 +126,6 @@
     };
   }
 
-  // Component hiển thị Lucide Icon an toàn qua UMD
   function Icon({ name, className = "w-5 h-5", strokeWidth = 2 }) {
     const ref = useRef(null);
     useEffect(() => {
@@ -165,7 +149,6 @@
     ></span>`;
   }
 
-  // Nút Copy tiện lợi
   function CopyButton({ text, label = "Sao chép", onCopied, compact = false }) {
     const [copied, setCopied] = useState(false);
 
@@ -225,8 +208,8 @@
     `;
   }
 
-  // Modal Đăng nhập Tổ trưởng (Bảo mật - Tuyệt đối không hiển thị gợi ý tài khoản/mật khẩu)
-  function AdminLoginModal({ onClose, onLoginSuccess }) {
+  // Modal Đăng nhập Tổ trưởng (TUYỆT ĐỐI KHÔNG HIỂN THỊ GỢI Ý TÀI KHOẢN / MẬT KHẨU)
+  function AdminLoginModal({ onClose, onSuccess }) {
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [showPass, setShowPass] = useState(false);
@@ -234,15 +217,11 @@
 
     const handleSubmit = (e) => {
       e.preventDefault();
-      setError("");
-      if (
-        username.trim() === ADMIN_CREDENTIALS.username &&
-        password === ADMIN_CREDENTIALS.password
-      ) {
-        onLoginSuccess();
-        onClose();
+      if (username.trim() === ADMIN_USER && password === ADMIN_PASS) {
+        setError("");
+        onSuccess();
       } else {
-        setError("Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng thử lại.");
+        setError("Tên đăng nhập hoặc mật khẩu không chính xác.");
       }
     };
 
@@ -256,22 +235,42 @@
           onClick=${(e) => e.stopPropagation()}
         >
           <div className="bg-gradient-to-r from-[#005c30] to-[#008749] text-white px-5 py-4 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
-                <${Icon} name="ShieldCheck" className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-extrabold">Đăng nhập Quản trị Tổ trưởng</h2>
-                <p className="text-xs text-emerald-100">Dành riêng cho Ban quản lý Tổ TK&VV</p>
-              </div>
-            </div>
+            <h2 className="text-lg font-extrabold flex items-center gap-2">
+              <${Icon} name="ShieldCheck" className="w-5 h-5 text-amber-300" />
+              <span>Đăng nhập Quản trị Tổ trưởng</span>
+            </h2>
             <button
               type="button"
               onClick=${onClose}
-              className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer"
             >
               <${Icon} name="X" className="w-5 h-5" />
             </button>
           </div>
 
           <form onSubmit=${handleSubmit} className="p-5 space-y-4">
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-1">
+                Tên đăng nhập
+              </label>
+              <input
+                type="text"
+                autoComplete="off"
+                required
+                value=${username}
+                onChange=${(e) => setUsername(e.target.value)}
+                placeholder="Nhập tên đăng nhập"
+                className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 text-base font-semibold text-slate-900 focus:outline-none focus:border-[#007a43]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-1">
+                Mật khẩu
+              </label>
+              <div className="relative">
+                <input
+                  type=${showPass ? "text" : "password"}
+                  autoComplete="new-password"
+                  required
+                  value=${password}
