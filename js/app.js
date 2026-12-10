@@ -976,9 +976,10 @@
   }) {
     const calc = computeHouseholdTotals(household);
     const isLockedDot1 = calc.isPaidDot1;
+    const isLockedDot2 = calc.isPaidDot2;
 
     const [modalMode, setModalMode] = useState(
-      isLockedDot1 && initialMode === "dot2" ? "dot2" : "dot1"
+      isLockedDot1 && !isLockedDot2 && initialMode === "dot2" ? "dot2" : "dot1"
     );
     const [activeMethodTab, setActiveMethodTab] = useState("vbsp"); // "vbsp" | "leader_qr" | "leader_cash"
     const [savingsInput, setSavingsInput] = useState(
@@ -1035,13 +1036,14 @@
     };
 
     const handleDot2Submit = (method) => {
-      if (readOnly || !isLockedDot1) return;
+      if (readOnly || !isLockedDot1 || isLockedDot2) return;
       if (parsedDot2Amount <= 0) {
         onNotify("Vui lòng nhập số tiền gửi tiết kiệm bổ sung lớn hơn 0đ.");
         return;
       }
       onConfirmDot2(household.stt, method, parsedDot2Amount, note);
       setNote("");
+      setModalMode("dot1");
     };
 
     const displayAmountForQr = modalMode === "dot2" ? parsedDot2Amount : dot1Calc.tongLamTron;
@@ -1090,7 +1092,11 @@
             <div className="bg-emerald-50 border-b border-emerald-200 px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-emerald-900 text-sm font-bold">
                 <${Icon} name="Lock" className="w-4 h-4 text-emerald-700" />
-                <span>Đợt 1 đã hoàn thành & khóa tiền lãi</span>
+                <span>
+                  ${isLockedDot2
+                    ? "Đã hoàn thành & khóa cả Đợt 1 và Đợt 2 kỳ này"
+                    : "Đợt 1 đã hoàn thành & khóa tiền lãi"}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -1102,26 +1108,29 @@
                       : "bg-white text-emerald-800 border border-emerald-300"
                   }`}
                 >
-                  Thông tin Đợt 1 (Đã khóa)
+                  ${isLockedDot2 ? "Thông tin Đợt 1 & 2 (Đã khóa)" : "Thông tin Đợt 1 (Đã khóa)"}
                 </button>
-                <button
-                  type="button"
-                  onClick=${() => setModalMode("dot2")}
-                  className=${`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition flex items-center gap-1 ${
-                    modalMode === "dot2"
-                      ? "bg-amber-500 text-slate-950 shadow-sm"
-                      : "bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200"
-                  }`}
-                >
-                  <${Icon} name="PlusCircle" className="w-3.5 h-3.5" />
-                  <span>Nộp thêm tiết kiệm (Đợt 2)</span>
-                </button>
+                ${!isLockedDot2 &&
+                html`
+                  <button
+                    type="button"
+                    onClick=${() => setModalMode("dot2")}
+                    className=${`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition flex items-center gap-1 ${
+                      modalMode === "dot2"
+                        ? "bg-amber-500 text-slate-950 shadow-sm"
+                        : "bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200"
+                    }`}
+                  >
+                    <${Icon} name="PlusCircle" className="w-3.5 h-3.5" />
+                    <span>Nộp thêm tiết kiệm (Đợt 2)</span>
+                  </button>
+                `}
               </div>
             </div>
           `}
 
           <div className="p-4 sm:p-6 max-h-[78vh] overflow-y-auto space-y-5">
-            ${modalMode === "dot1" && isLockedDot1
+            ${(modalMode === "dot1" && isLockedDot1) || isLockedDot2
               ? html`
                   <!-- GIAO DIỆN ĐỢT 1 ĐÃ KHÓA -->
                   <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-5 space-y-4">
@@ -1177,16 +1186,23 @@
                           <span>Xem / In Biên lai 01/BL</span>
                         </button>
                         ${!readOnly &&
-                        html`
-                          <button
-                            type="button"
-                            onClick=${() => setModalMode("dot2")}
-                            className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm flex items-center gap-2 shadow cursor-pointer"
-                          >
-                            <${Icon} name="PiggyBank" className="w-4 h-4" />
-                            <span>Nộp thêm tiết kiệm (Đợt 2)</span>
-                          </button>
-                        `}
+                        (isLockedDot2
+                          ? html`
+                              <span className="px-3.5 py-2.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-sm flex items-center gap-1.5">
+                                <${Icon} name="Lock" className="w-4 h-4 text-emerald-700" />
+                                <span>Đã khóa Đợt 2</span>
+                              </span>
+                            `
+                          : html`
+                              <button
+                                type="button"
+                                onClick=${() => setModalMode("dot2")}
+                                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm flex items-center gap-2 shadow cursor-pointer"
+                              >
+                                <${Icon} name="PiggyBank" className="w-4 h-4" />
+                                <span>Nộp thêm tiết kiệm (Đợt 2)</span>
+                              </button>
+                            `)}
                         ${!readOnly &&
                         isAdmin &&
                         html`
@@ -2452,7 +2468,7 @@
       }
     };
 
-    // Xác nhận nộp thêm tiết kiệm Đợt 2 (Lãi = 0đ, cộng dồn tiền gửi TK)
+    // Xác nhận nộp thêm tiết kiệm Đợt 2 (Lãi = 0đ, cộng dồn tiền gửi TK và tự động khóa Đợt 2 sau khi nộp)
     const handleConfirmDot2 = (stt, method, dot2Amount, note) => {
       if (isArchivedView) return;
       if (method === "paid_leader_cash" && !isAdmin) return;
@@ -2461,9 +2477,9 @@
 
       commitStateChange((prev) => {
         const updatedHouseholds = prev.households.map((h) => {
-          if (h.stt !== stt || !isPaidStatus(h.paymentStatus)) return h;
-          targetName = h.hoTen;
           const prevDot2 = Array.isArray(h.dot2Deposits) ? h.dot2Deposits : [];
+          if (h.stt !== stt || !isPaidStatus(h.paymentStatus) || prevDot2.length > 0) return h;
+          targetName = h.hoTen;
           return {
             ...h,
             dot2Deposits: [
@@ -3519,16 +3535,23 @@
                                         `}
                                         <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
                                           ${!isArchivedView &&
-                                          html`
-                                            <button
-                                              type="button"
-                                              onClick=${() => setModalInfo({ stt: h.stt, mode: "dot2" })}
-                                              className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
-                                            >
-                                              <${Icon} name="PlusCircle" className="w-3.5 h-3.5" />
-                                              <span>Nộp thêm TK (Đợt 2)</span>
-                                            </button>
-                                          `}
+                                          (calc.isPaidDot2
+                                            ? html`
+                                                <span className="px-2.5 py-1.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-extrabold inline-flex items-center gap-1">
+                                                  <${Icon} name="Lock" className="w-3.5 h-3.5" />
+                                                  <span>Đã khóa Đợt 2</span>
+                                                </span>
+                                              `
+                                            : html`
+                                                <button
+                                                  type="button"
+                                                  onClick=${() => setModalInfo({ stt: h.stt, mode: "dot2" })}
+                                                  className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                                                >
+                                                  <${Icon} name="PlusCircle" className="w-3.5 h-3.5" />
+                                                  <span>Nộp thêm TK (Đợt 2)</span>
+                                                </button>
+                                              `)}
                                           <button
                                             type="button"
                                             onClick=${() => setReceiptHousehold(h)}
@@ -3766,16 +3789,23 @@
                                   </button>
                                   <div className="grid grid-cols-2 gap-2">
                                     ${!isArchivedView &&
-                                    html`
-                                      <button
-                                        type="button"
-                                        onClick=${() => setModalInfo({ stt: h.stt, mode: "dot2" })}
-                                        className="py-2.5 px-2 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1 cursor-pointer"
-                                      >
-                                        <${Icon} name="PlusCircle" className="w-4 h-4" />
-                                        <span>Nộp thêm TK (Đợt 2)</span>
-                                      </button>
-                                    `}
+                                    (calc.isPaidDot2
+                                      ? html`
+                                          <div className="py-2.5 px-2 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 font-extrabold text-xs flex items-center justify-center gap-1">
+                                            <${Icon} name="Lock" className="w-4 h-4" />
+                                            <span>Đã khóa Đợt 2</span>
+                                          </div>
+                                        `
+                                      : html`
+                                          <button
+                                            type="button"
+                                            onClick=${() => setModalInfo({ stt: h.stt, mode: "dot2" })}
+                                            className="py-2.5 px-2 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1 cursor-pointer"
+                                          >
+                                            <${Icon} name="PlusCircle" className="w-4 h-4" />
+                                            <span>Nộp thêm TK (Đợt 2)</span>
+                                          </button>
+                                        `)}
                                     <button
                                       type="button"
                                       onClick=${() => setReceiptHousehold(h)}

@@ -70,6 +70,7 @@ window.VbspUtils = (function () {
     const dot2Deposits = Array.isArray(h.dot2Deposits) ? h.dot2Deposits : [];
     const tienTietKiemDot2 = dot2Deposits.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
     const isPaidDot1 = isPaidStatus(h.paymentStatus);
+    const isPaidDot2 = dot2Deposits.length > 0;
     const paidDot1Total = isPaidDot1 ? (h.paidAmount !== null && h.paidAmount !== undefined ? Number(h.paidAmount) : tongLamTron) : 0;
     const tongTietKiemThucThu = (isPaidDot1 ? tienTietKiem : 0) + tienTietKiemDot2;
     const tongTietKiemDuKien = tienTietKiem + tienTietKiemDot2;
@@ -85,6 +86,7 @@ window.VbspUtils = (function () {
       isLeaderExempt,
       isZeroDebtNoCollect,
       isPaidDot1,
+      isPaidDot2,
       dot2Deposits,
       tienTietKiemDot2,
       tongTietKiemThucThu,
