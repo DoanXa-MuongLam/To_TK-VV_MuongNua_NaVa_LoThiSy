@@ -408,8 +408,9 @@
     `;
   }
 
-  // Modal Chỉnh sửa Dư nợ, Lãi & Số TK tiền gửi (Chỉ dành cho Tổ trưởng / Quản trị viên)
+  // Modal Chỉnh sửa Tên hộ vay, Dư nợ, Lãi & Số TK tiền gửi (Chỉ dành cho Tổ trưởng / Quản trị viên)
   function EditHouseholdDataModal({ household, onClose, onSaveEdit }) {
+    const [hoTen, setHoTen] = useState(household.hoTen || "");
     const [soTaiKhoanTienGui, setSoTaiKhoanTienGui] = useState(household.soTaiKhoanTienGui || "");
     const [soDuKyTruoc, setSoDuKyTruoc] = useState(String(household.soDuKyTruoc || 0));
     const [monVay, setMonVay] = useState(() =>
@@ -454,7 +455,9 @@
 
     const handleSave = (e) => {
       e.preventDefault();
+      const cleanedName = hoTen.trim().replace(/\s+/g, " ");
       onSaveEdit(household.stt, {
+        hoTen: cleanedName || household.hoTen,
         soTaiKhoanTienGui: soTaiKhoanTienGui.trim(),
         soDuKyTruoc: Math.max(0, parseInt(String(soDuKyTruoc).replace(/[^\d]/g, ""), 10) || 0),
         monVay: parsedLoans
@@ -474,7 +477,7 @@
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold flex items-center gap-2">
                 <${Icon} name="Pencil" className="w-5 h-5" />
-                <span>Sửa dư nợ & Số liệu hộ: ${household.hoTen}</span>
+                <span>Sửa thông tin & dư nợ hộ: ${hoTen.trim() || household.hoTen}</span>
               </h2>
               <div className="text-xs text-emerald-100 mt-0.5">
                 STT #${String(household.stt).padStart(2, "0")} • Mã KH: ${household.maKhachHang}
@@ -490,6 +493,20 @@
           </div>
 
           <form onSubmit=${handleSave} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-sm">
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">
+                Họ và tên hộ vay:
+              </label>
+              <input
+                type="text"
+                required
+                value=${hoTen}
+                onChange=${(e) => setHoTen(e.target.value)}
+                placeholder="Nhập đúng họ và tên hộ vay..."
+                className="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 font-bold text-base text-slate-900 focus:outline-none focus:border-[#007a43]"
+              />
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
@@ -994,6 +1011,13 @@
     const [useVbspBinFallback, setUseVbspBinFallback] = useState(false);
     const [qrLoading, setQrLoading] = useState(true);
     const [qrError, setQrError] = useState(false);
+    const [downloadingQr, setDownloadingQr] = useState(false);
+
+    useEffect(() => {
+      if (!isAdmin && activeMethodTab === "leader_cash") {
+        setActiveMethodTab("vbsp");
+      }
+    }, [isAdmin, activeMethodTab]);
 
     useEffect(() => {
       setQrLoading(true);
@@ -1025,18 +1049,20 @@
       if (readOnly || isLockedDot1) return;
       const clean = Math.max(0, Number(newVal) || 0);
       setSavingsInput(String(clean));
-      onUpdateSavings(household.stt, clean);
+      if (isAdmin) {
+        onUpdateSavings(household.stt, clean);
+      }
     };
 
     const handleDot1Submit = (method) => {
-      if (readOnly || isLockedDot1) return;
+      if (readOnly || isLockedDot1 || !isAdmin) return;
       onUpdateSavings(household.stt, parsedSavingsDot1);
       onConfirmDot1(household.stt, method, dot1Calc.tongLamTron, note);
       setNote("");
     };
 
     const handleDot2Submit = (method) => {
-      if (readOnly || !isLockedDot1 || isLockedDot2) return;
+      if (readOnly || !isLockedDot1 || isLockedDot2 || !isAdmin) return;
       if (parsedDot2Amount <= 0) {
         onNotify("Vui lòng nhập số tiền gửi tiết kiệm bổ sung lớn hơn 0đ.");
         return;
@@ -1047,6 +1073,38 @@
     };
 
     const displayAmountForQr = modalMode === "dot2" ? parsedDot2Amount : dot1Calc.tongLamTron;
+
+    const handleDownloadQr = async () => {
+      if (downloadingQr || displayAmountForQr <= 0 || !activeQr || !activeQr.url) return;
+      setDownloadingQr(true);
+      const cleanName = removeVietnameseTones(household.hoTen)
+        .replace(/[^a-zA-Z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const methodSlug = activeMethodTab === "vbsp" ? "VBSP" : "Agribank-ToTruong";
+      const phaseSlug = modalMode === "dot2" ? "Dot2-TK" : "Dot1";
+      const periodSlug = String(period || "").replace(/[^0-9a-zA-Z]+/g, "-");
+      const fileName = `QR-${methodSlug}-${phaseSlug}-STT${String(household.stt).padStart(2, "0")}-${cleanName}-${periodSlug}.png`;
+
+      try {
+        const res = await fetch(activeQr.url, { mode: "cors" });
+        if (!res.ok) throw new Error("Không tải được ảnh mã QR");
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+        onNotify("Đã tải mã QR về máy! Mở ứng dụng ngân hàng để quét và chuyển khoản.");
+      } catch (err) {
+        window.open(activeQr.url, "_blank", "noopener,noreferrer");
+        onNotify("Đã mở ảnh mã QR — vui lòng nhấn giữ vào ảnh để lưu về máy.");
+      } finally {
+        setDownloadingQr(false);
+      }
+    };
 
     return html`
       <div
@@ -1220,7 +1278,7 @@
                             className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-sm flex items-center gap-1.5 cursor-pointer"
                           >
                             <${Icon} name="Pencil" className="w-4 h-4" />
-                            <span>Sửa dư nợ / Số liệu</span>
+                            <span>Sửa tên / Dư nợ</span>
                           </button>
                         `}
                       </div>
@@ -1686,67 +1744,106 @@
                               </div>
                             `}
 
-                        <!-- Nút Xác nhận theo hình thức đang chọn -->
+                        <!-- Nút Tải mã QR về máy & Xác nhận (Chỉ Tổ trưởng mới được xác nhận đã nộp) -->
                         ${!readOnly &&
                         html`
                           <div className="mt-3 pt-3 border-t border-slate-200 space-y-2.5">
-                            <input
-                              type="text"
-                              value=${note}
-                              onChange=${(e) => setNote(e.target.value)}
-                              placeholder="Ghi chú giao dịch (nếu có)..."
-                              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-600"
-                            />
-                            ${modalMode === "dot2"
+                            ${activeMethodTab !== "leader_cash" &&
+                            html`
+                              <button
+                                type="button"
+                                disabled=${downloadingQr || displayAmountForQr <= 0 || qrError}
+                                onClick=${handleDownloadQr}
+                                className=${`w-full py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition ${
+                                  downloadingQr || displayAmountForQr <= 0 || qrError
+                                    ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                                    : isAdmin
+                                    ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 cursor-pointer"
+                                    : "bg-[#007a43] hover:bg-[#006636] text-white shadow cursor-pointer"
+                                }`}
+                              >
+                                <${Icon} name="Download" className="w-5 h-5" />
+                                <span>
+                                  ${downloadingQr
+                                    ? "Đang tải mã QR về máy..."
+                                    : `Tải mã QR về máy (${formatVND(displayAmountForQr)})`}
+                                </span>
+                              </button>
+                            `}
+
+                            ${isAdmin
                               ? html`
-                                  <button
-                                    type="button"
-                                    onClick=${() =>
-                                      handleDot2Submit(
-                                        activeMethodTab === "vbsp"
-                                          ? "paid_vbsp"
-                                          : activeMethodTab === "leader_qr"
-                                          ? "paid_leader_qr"
-                                          : "paid_leader_cash"
-                                      )}
-                                    className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow cursor-pointer"
-                                  >
-                                    <${Icon} name="PlusCircle" className="w-5 h-5" />
-                                    <span>
-                                      ${activeMethodTab === "vbsp"
-                                        ? `Xác nhận đã CK Đợt 2 vào TK VBSP (${formatVND(parsedDot2Amount)})`
-                                        : activeMethodTab === "leader_qr"
-                                        ? `Xác nhận đã CK Đợt 2 qua Tổ trưởng (${formatVND(parsedDot2Amount)})`
-                                        : `Tổ trưởng đã thu tiền mặt Đợt 2 (${formatVND(parsedDot2Amount)})`}
-                                    </span>
-                                  </button>
+                                  <input
+                                    type="text"
+                                    value=${note}
+                                    onChange=${(e) => setNote(e.target.value)}
+                                    placeholder="Ghi chú giao dịch của Tổ trưởng (nếu có)..."
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-600"
+                                  />
+                                  ${modalMode === "dot2"
+                                    ? html`
+                                        <button
+                                          type="button"
+                                          onClick=${() =>
+                                            handleDot2Submit(
+                                              activeMethodTab === "vbsp"
+                                                ? "paid_vbsp"
+                                                : activeMethodTab === "leader_qr"
+                                                ? "paid_leader_qr"
+                                                : "paid_leader_cash"
+                                            )}
+                                          className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow cursor-pointer"
+                                        >
+                                          <${Icon} name="PlusCircle" className="w-5 h-5" />
+                                          <span>
+                                            ${activeMethodTab === "vbsp"
+                                              ? `Tổ trưởng xác nhận Đợt 2 vào TK VBSP (${formatVND(parsedDot2Amount)})`
+                                              : activeMethodTab === "leader_qr"
+                                              ? `Tổ trưởng xác nhận Đợt 2 qua Agribank (${formatVND(parsedDot2Amount)})`
+                                              : `Tổ trưởng đã thu tiền mặt Đợt 2 (${formatVND(parsedDot2Amount)})`}
+                                          </span>
+                                        </button>
+                                      `
+                                    : html`
+                                        <button
+                                          type="button"
+                                          onClick=${() =>
+                                            handleDot1Submit(
+                                              activeMethodTab === "vbsp"
+                                                ? "paid_vbsp"
+                                                : activeMethodTab === "leader_qr"
+                                                ? "paid_leader_qr"
+                                                : "paid_leader_cash"
+                                            )}
+                                          className=${`w-full py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow cursor-pointer ${
+                                            activeMethodTab === "leader_cash"
+                                              ? "bg-amber-500 hover:bg-amber-400 text-slate-950"
+                                              : "bg-[#007a43] hover:bg-[#006636] text-white"
+                                          }`}
+                                        >
+                                          <${Icon} name="CheckCircle2" className="w-5 h-5" />
+                                          <span>
+                                            ${activeMethodTab === "vbsp"
+                                              ? `Tổ trưởng xác nhận đã nộp TK VBSP (${formatVND(dot1Calc.tongLamTron)})`
+                                              : activeMethodTab === "leader_qr"
+                                              ? `Tổ trưởng xác nhận đã nhận CK Agribank (${formatVND(dot1Calc.tongLamTron)})`
+                                              : `Tổ trưởng đã thu tiền mặt trực tiếp (${formatVND(dot1Calc.tongLamTron)})`}
+                                          </span>
+                                        </button>
+                                      `}
                                 `
                               : html`
-                                  <button
-                                    type="button"
-                                    onClick=${() =>
-                                      handleDot1Submit(
-                                        activeMethodTab === "vbsp"
-                                          ? "paid_vbsp"
-                                          : activeMethodTab === "leader_qr"
-                                          ? "paid_leader_qr"
-                                          : "paid_leader_cash"
-                                      )}
-                                    className=${`w-full py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow cursor-pointer ${
-                                      activeMethodTab === "leader_cash"
-                                        ? "bg-amber-500 hover:bg-amber-400 text-slate-950"
-                                        : "bg-[#007a43] hover:bg-[#006636] text-white"
-                                    }`}
-                                  >
-                                    <${Icon} name="CheckCircle2" className="w-5 h-5" />
-                                    <span>
-                                      ${activeMethodTab === "vbsp"
-                                        ? `Tôi đã chuyển khoản vào TK VBSP (${formatVND(dot1Calc.tongLamTron)})`
-                                        : activeMethodTab === "leader_qr"
-                                        ? `Tôi đã CK qua Tổ trưởng Agribank (${formatVND(dot1Calc.tongLamTron)})`
-                                        : `Tổ trưởng đã thu tiền mặt trực tiếp (${formatVND(dot1Calc.tongLamTron)})`}
-                                    </span>
-                                  </button>
+                                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs sm:text-sm text-amber-950 flex items-start gap-2">
+                                    <${Icon} name="ShieldCheck" className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                                    <div>
+                                      <div className="font-bold text-amber-900">
+                                        Chỉ tài khoản Tổ trưởng mới được xác nhận đã nộp
+                                      </div>
+                                      <p className="text-amber-800 mt-0.5 leading-relaxed">
+                                        Bà con tải mã QR về máy (hoặc quét trực tiếp) để chuyển khoản trên app ngân hàng. Sau khi nhận tiền, Tổ trưởng <strong>${GROUP_INFO.toTruong}</strong> sẽ kiểm tra và xác nhận trạng thái đã nộp.
+                                      </p>
+                                    </div>
+                                  </div>
                                 `}
                           </div>
                         `}
@@ -2200,6 +2297,89 @@
     `;
   }
 
+  // Component chỉnh sửa nhanh Tên hộ vay trực tiếp trên dòng/card (Chỉ dành cho Tổ trưởng)
+  function HouseholdNameInlineEditor({ household, readOnly, onSave, nameClassName = "text-base font-extrabold text-slate-900" }) {
+    const [editing, setEditing] = useState(false);
+    const [val, setVal] = useState(household.hoTen || "");
+
+    useEffect(() => {
+      setVal(household.hoTen || "");
+    }, [household.hoTen]);
+
+    if (readOnly || !editing) {
+      return html`
+        <span className="inline-flex items-center gap-1">
+          <span className=${nameClassName}>${household.hoTen}</span>
+          ${!readOnly &&
+          html`
+            <button
+              type="button"
+              onClick=${(e) => {
+                e.stopPropagation();
+                setVal(household.hoTen || "");
+                setEditing(true);
+              }}
+              title="Sửa tên hộ vay"
+              className="p-1 rounded-md text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+            >
+              <${Icon} name="Pencil" className="w-3.5 h-3.5" />
+            </button>
+          `}
+        </span>
+      `;
+    }
+
+    const commit = () => {
+      const cleaned = val.trim().replace(/\s+/g, " ");
+      if (cleaned && cleaned !== household.hoTen) {
+        onSave(household.stt, cleaned);
+      }
+      setEditing(false);
+    };
+
+    return html`
+      <span className="inline-flex items-center gap-1 flex-wrap" onClick=${(e) => e.stopPropagation()}>
+        <input
+          type="text"
+          autoFocus
+          value=${val}
+          onChange=${(e) => setVal(e.target.value)}
+          onKeyDown=${(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit();
+            }
+            if (e.key === "Escape") {
+              setVal(household.hoTen || "");
+              setEditing(false);
+            }
+          }}
+          placeholder="Nhập họ tên hộ vay..."
+          className="w-44 sm:w-52 px-2 py-1 text-sm font-bold text-slate-900 border-2 border-emerald-500 rounded-lg bg-white focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick=${commit}
+          className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+          title="Lưu tên mới"
+        >
+          <${Icon} name="Check" className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick=${() => {
+            setVal(household.hoTen || "");
+            setEditing(false);
+          }}
+          className="p-1.5 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer"
+          title="Hủy"
+        >
+          <${Icon} name="X" className="w-3.5 h-3.5" />
+        </button>
+      </span>
+    `;
+  }
+
   // Component chỉnh sửa nhanh Tiền tiết kiệm trên từng dòng/card (Bị khóa nếu đã nộp Đợt 1)
   function SavingsInlineEditor({ household, readOnly, locked, onSave }) {
     const [editing, setEditing] = useState(false);
@@ -2353,11 +2533,16 @@
             const latest = remoteVal.activityLogs[0];
             if (latest.phase === "cancel") {
               addToast(`⚠️ Tổ trưởng đã hủy xác nhận nộp tiền của hộ ${latest.hoTen}`, "info");
+            } else if (latest.phase === "rename") {
+              addToast(
+                `✏️ Tổ trưởng đã sửa tên hộ ${latest.oldName ? `${latest.oldName} → ` : ""}${latest.hoTen}`,
+                "info"
+              );
             } else if (latest.phase === "edit") {
-              addToast(`✏️ Tổ trưởng vừa cập nhật dư nợ/số liệu hộ ${latest.hoTen}`, "info");
+              addToast(`✏️ Tổ trưởng vừa cập nhật thông tin/dư nợ hộ ${latest.hoTen}`, "info");
             } else {
               addToast(
-                `🔔 ${latest.hoTen} vừa ${latest.phase === 2 ? "nộp thêm Đợt 2" : "nộp"} ${formatVND(latest.amount)} (${getMethodText(latest.method)})`,
+                `🔔 Tổ trưởng vừa xác nhận hộ ${latest.hoTen} ${latest.phase === 2 ? "nộp thêm Đợt 2" : "nộp"} ${formatVND(latest.amount)} (${getMethodText(latest.method)})`,
                 "info"
               );
             }
@@ -2406,9 +2591,9 @@
       ? appState.archivedPeriods[viewingPeriod].activityLogs || []
       : (appState.activityLogs || []).filter((l) => l.period === appState.currentPeriod);
 
-    // Cập nhật tiền gửi tiết kiệm (chỉ khi chưa khóa Đợt 1)
+    // Cập nhật tiền gửi tiết kiệm (chỉ Tổ trưởng khi chưa khóa Đợt 1)
     const handleUpdateSavings = (stt, newSavings) => {
-      if (isArchivedView) return;
+      if (isArchivedView || !isAdmin) return;
       commitStateChange((prev) => ({
         ...prev,
         households: prev.households.map((h) => {
@@ -2418,10 +2603,9 @@
       }));
     };
 
-    // Xác nhận hoàn thành Đợt 1 (Tự động khóa phần lãi)
+    // Xác nhận hoàn thành Đợt 1 (Chỉ Tổ trưởng mới có quyền xác nhận, tự động khóa phần lãi)
     const handleConfirmDot1 = (stt, method, amountRounded, note) => {
-      if (isArchivedView) return;
-      if (method === "paid_leader_cash" && !isAdmin) return;
+      if (isArchivedView || !isAdmin) return;
       const nowIso = new Date().toISOString();
       let targetName = "";
 
@@ -2468,10 +2652,9 @@
       }
     };
 
-    // Xác nhận nộp thêm tiết kiệm Đợt 2 (Lãi = 0đ, cộng dồn tiền gửi TK và tự động khóa Đợt 2 sau khi nộp)
+    // Xác nhận nộp thêm tiết kiệm Đợt 2 (Chỉ Tổ trưởng mới có quyền xác nhận)
     const handleConfirmDot2 = (stt, method, dot2Amount, note) => {
-      if (isArchivedView) return;
-      if (method === "paid_leader_cash" && !isAdmin) return;
+      if (isArchivedView || !isAdmin) return;
       const nowIso = new Date().toISOString();
       let targetName = "";
 
@@ -2611,21 +2794,64 @@
       }
     };
 
-    // Tổ trưởng Sửa dư nợ, lãi tháng này và số TK tiền gửi
+    // Tổ trưởng Sửa nhanh tên hộ vay (khắc phục lỗi chính tả)
+    const handleUpdateHouseholdName = (stt, newName) => {
+      if (isArchivedView || !isAdmin) return;
+      const cleanedName = String(newName || "").trim().replace(/\s+/g, " ");
+      if (!cleanedName) return;
+      const currentTarget = appState.households.find((h) => h.stt === stt);
+      const oldName = currentTarget ? currentTarget.hoTen : "";
+      if (!oldName || oldName === cleanedName) return;
+      const nowIso = new Date().toISOString();
+
+      commitStateChange((prev) => {
+        const updatedHouseholds = prev.households.map((h) =>
+          h.stt === stt ? { ...h, hoTen: cleanedName } : h
+        );
+
+        const logItem = {
+          id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          period: prev.currentPeriod,
+          stt,
+          hoTen: cleanedName,
+          oldName,
+          phase: "rename",
+          method: "rename",
+          amount: 0,
+          createdAt: nowIso
+        };
+
+        return {
+          ...prev,
+          households: updatedHouseholds,
+          activityLogs: [logItem, ...(prev.activityLogs || [])].slice(0, 120)
+        };
+      });
+
+      addToast(`Đã sửa tên hộ "${oldName}" → "${cleanedName}"!`, "success");
+    };
+
+    // Tổ trưởng Sửa tên hộ, dư nợ, lãi tháng này và số TK tiền gửi
     const handleSaveHouseholdEdit = (stt, updates) => {
       if (isArchivedView || !isAdmin) return;
+      const currentTarget = appState.households.find((h) => h.stt === stt);
+      if (!currentTarget) return;
       const nowIso = new Date().toISOString();
-      let targetName = "";
+      const oldName = currentTarget.hoTen;
+      const targetName =
+        updates.hoTen && String(updates.hoTen).trim()
+          ? String(updates.hoTen).trim().replace(/\s+/g, " ")
+          : oldName;
       let newTotalDebt = 0;
 
       commitStateChange((prev) => {
         const updatedHouseholds = prev.households.map((h) => {
           if (h.stt !== stt) return h;
-          targetName = h.hoTen;
           const nextMonVay = Array.isArray(updates.monVay) ? updates.monVay : h.monVay;
           newTotalDebt = nextMonVay.reduce((s, m) => s + (Number(m.duNo) || 0), 0);
           const candidate = {
             ...h,
+            hoTen: targetName,
             soTaiKhoanTienGui: updates.soTaiKhoanTienGui || h.soTaiKhoanTienGui,
             soDuKyTruoc:
               updates.soDuKyTruoc !== undefined ? updates.soDuKyTruoc : h.soDuKyTruoc,
@@ -2646,12 +2872,12 @@
           };
         });
 
-        if (!targetName) return prev;
         const logItem = {
           id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
           period: prev.currentPeriod,
           stt,
           hoTen: targetName,
+          oldName: oldName !== targetName ? oldName : "",
           phase: "edit",
           method: "edit",
           amount: newTotalDebt,
@@ -2666,9 +2892,7 @@
       });
 
       setEditTargetHousehold(null);
-      if (targetName) {
-        addToast(`Đã cập nhật dư nợ & số liệu của hộ ${targetName}!`, "success");
-      }
+      addToast(`Đã cập nhật thông tin & dư nợ của hộ ${targetName}!`, "success");
     };
 
     // Tổ trưởng Đặt lại dữ liệu gốc kỳ 12/2026
@@ -3122,7 +3346,7 @@
             ${activeLogs.length === 0
               ? html`
                   <div className="text-xs sm:text-sm text-slate-500 bg-slate-50 rounded-xl px-3.5 py-2.5 border border-slate-100">
-                    Chưa có giao dịch nộp tiền nào trong kỳ Tháng ${activePeriod}. Khi có hộ quét QR hoặc Tổ trưởng thu tiền mặt, thông báo sẽ hiện ngay tại đây.
+                    Chưa có giao dịch nộp tiền nào trong kỳ Tháng ${activePeriod}. Khi Tổ trưởng xác nhận hộ đã nộp (QR VBSP, chuyển khoản hoặc tiền mặt), thông báo sẽ hiện ngay tại đây.
                   </div>
                 `
               : html`
@@ -3134,7 +3358,7 @@
                           className=${`flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs sm:text-sm border ${
                             log.phase === "cancel"
                               ? "bg-rose-50/80 border-rose-200"
-                              : log.phase === "edit"
+                              : log.phase === "edit" || log.phase === "rename"
                               ? "bg-blue-50/80 border-blue-200"
                               : "bg-emerald-50/70 border-emerald-100"
                           }`}
@@ -3144,7 +3368,7 @@
                               className=${`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                                 log.phase === "cancel"
                                   ? "bg-rose-600 text-white"
-                                  : log.phase === "edit"
+                                  : log.phase === "edit" || log.phase === "rename"
                                   ? "bg-blue-600 text-white"
                                   : log.phase === 2
                                   ? "bg-amber-200 text-amber-950"
@@ -3153,6 +3377,8 @@
                             >
                               ${log.phase === "cancel"
                                 ? "Hoàn tác"
+                                : log.phase === "rename"
+                                ? "Sửa tên"
                                 : log.phase === "edit"
                                 ? "Sửa số liệu"
                                 : log.phase === 2
@@ -3163,11 +3389,18 @@
                               ${log.phase === "cancel"
                                 ? html`⚠️ Tổ trưởng đã hủy xác nhận nộp tiền của hộ <strong>${log.hoTen}</strong> lúc${" "}
                                     <strong>${formatTimeOnlyVN(log.createdAt)}</strong>`
+                                : log.phase === "rename"
+                                ? html`✏️ Tổ trưởng đã sửa tên hộ${" "}
+                                    ${log.oldName ? html`<strong>${log.oldName}</strong> → ` : ""}
+                                    <strong>${log.hoTen}</strong> lúc${" "}
+                                    <strong>${formatTimeOnlyVN(log.createdAt)}</strong>`
                                 : log.phase === "edit"
-                                ? html`✏️ Tổ trưởng đã cập nhật dư nợ/số liệu hộ <strong>${log.hoTen}</strong> (Dư nợ:${" "}
+                                ? html`✏️ Tổ trưởng đã cập nhật thông tin/dư nợ hộ${" "}
+                                    ${log.oldName ? html`<strong>${log.oldName}</strong> → ` : ""}
+                                    <strong>${log.hoTen}</strong> (Dư nợ:${" "}
                                     <strong>${formatVND(log.amount)}</strong>) lúc${" "}
                                     <strong>${formatTimeOnlyVN(log.createdAt)}</strong>`
-                                : html`🔔 Hộ <strong>${log.hoTen}</strong> vừa xác nhận nộp${" "}
+                                : html`🔔 Tổ trưởng đã xác nhận hộ <strong>${log.hoTen}</strong> nộp${" "}
                                     <strong className="text-[#007a43]">${formatVND(log.amount)}</strong> qua${" "}
                                     <strong>${getMethodText(log.method)}</strong> lúc${" "}
                                     <strong>${formatTimeOnlyVN(log.createdAt)}</strong>`}
@@ -3387,9 +3620,12 @@
 
                               <td className="py-3.5 px-3 align-top">
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-base font-extrabold text-slate-900">
-                                    ${h.hoTen}
-                                  </span>
+                                  <${HouseholdNameInlineEditor}
+                                    household=${h}
+                                    readOnly=${isArchivedView || !isAdmin}
+                                    onSave=${handleUpdateHouseholdName}
+                                    nameClassName="text-base font-extrabold text-slate-900"
+                                  />
                                   ${isMultiLoan &&
                                   html`
                                     <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold">
@@ -3484,7 +3720,7 @@
                               <td className="py-3.5 px-3 text-right align-top">
                                 <${SavingsInlineEditor}
                                   household=${h}
-                                  readOnly=${isArchivedView}
+                                  readOnly=${isArchivedView || !isAdmin}
                                   locked=${isPaid}
                                   onSave=${handleUpdateSavings}
                                 />
@@ -3580,7 +3816,7 @@
                                             onClick=${() => setEditTargetHousehold(h)}
                                             className="w-full px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                                           >
-                                            <span>✏️ Sửa dư nợ / Số liệu</span>
+                                            <span>✏️ Sửa tên / Dư nợ</span>
                                           </button>
                                         `}
                                       </div>
@@ -3600,7 +3836,7 @@
                                             onClick=${() => setEditTargetHousehold(h)}
                                             className="w-full px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                                           >
-                                            <span>✏️ Sửa dư nợ / Số liệu</span>
+                                            <span>✏️ Sửa tên / Dư nợ</span>
                                           </button>
                                         `}
                                       </div>
@@ -3631,7 +3867,7 @@
                                             onClick=${() => setEditTargetHousehold(h)}
                                             className="w-full px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                                           >
-                                            <span>✏️ Sửa dư nợ / Số liệu</span>
+                                            <span>✏️ Sửa tên / Dư nợ</span>
                                           </button>
                                         `}
                                       </div>
@@ -3668,9 +3904,12 @@
                               <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">
                                 #${String(h.stt).padStart(2, "0")}
                               </span>
-                              <span className="text-lg font-extrabold text-slate-900">
-                                ${h.hoTen}
-                              </span>
+                              <${HouseholdNameInlineEditor}
+                                household=${h}
+                                readOnly=${isArchivedView || !isAdmin}
+                                onSave=${handleUpdateHouseholdName}
+                                nameClassName="text-lg font-extrabold text-slate-900"
+                              />
                             </div>
                             <div className="text-xs text-slate-500 mt-0.5">
                               Mã KH: <span className="font-mono">${h.maKhachHang}</span>
@@ -3745,7 +3984,7 @@
                             <span className="text-slate-600">Tiền gửi tiết kiệm Đợt 1:</span>
                             <${SavingsInlineEditor}
                               household=${h}
-                              readOnly=${isArchivedView}
+                              readOnly=${isArchivedView || !isAdmin}
                               locked=${isPaid}
                               onSave=${handleUpdateSavings}
                             />
@@ -3833,7 +4072,7 @@
                                         onClick=${() => setEditTargetHousehold(h)}
                                         className="py-2 px-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
                                       >
-                                        <span>✏️ Sửa dư nợ</span>
+                                        <span>✏️ Sửa tên / Dư nợ</span>
                                       </button>
                                     </div>
                                   `}
@@ -3853,7 +4092,7 @@
                                       onClick=${() => setEditTargetHousehold(h)}
                                       className="w-full py-2 px-3 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
                                     >
-                                      <span>✏️ Sửa dư nợ / Số liệu</span>
+                                      <span>✏️ Sửa tên / Dư nợ</span>
                                     </button>
                                   `}
                                 </div>
@@ -3884,7 +4123,7 @@
                                       onClick=${() => setEditTargetHousehold(h)}
                                       className="w-full py-2 px-3 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
                                     >
-                                      <span>✏️ Sửa dư nợ / Số liệu</span>
+                                      <span>✏️ Sửa tên / Dư nợ</span>
                                     </button>
                                   `}
                                 </div>

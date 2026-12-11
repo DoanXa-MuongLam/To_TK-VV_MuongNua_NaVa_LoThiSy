@@ -16,10 +16,10 @@
    - Nếu chưa cấu hình Firebase, ứng dụng tự động lưu dữ liệu dự phòng trên `LocalStorage` của trình duyệt.
 
 ## Quy trình nghiệp vụ nổi bật
-- **3 hình thức nộp & xác nhận:**
-  1. Hộ vay tự quét QR vào **Số TK tiền gửi VBSP** của mình (`Tôi đã chuyển khoản vào TK VBSP` — kèm trạng thái chờ/đã đối soát cho Tổ trưởng).
-  2. Hộ vay quét QR chuyển khoản qua **Agribank Tổ trưởng** (`7907215020383`).
-  3. Nút thao tác nhanh **"Tổ trưởng đã thu tiền mặt"** ngay trên dòng/thẻ của từng hộ.
+- **3 hình thức nộp & phân quyền xác nhận (chỉ Tổ trưởng):**
+  1. Hộ vay quét hoặc bấm **"Tải mã QR về máy"** để chuyển thẳng vào **Số TK tiền gửi VBSP** của mình (kèm trạng thái chờ/đã đối soát cho Tổ trưởng).
+  2. Hộ vay quét hoặc tải mã QR chuyển khoản qua **Agribank Tổ trưởng** (`7907215020383`).
+  3. Tổ trưởng đăng nhập tài khoản quản trị mới có quyền bấm xác nhận **Đã nộp** (QR VBSP, CK Agribank, hoặc nút nhanh **"Tổ trưởng đã thu tiền mặt"**), tránh tình trạng hộ chưa chuyển tiền đã bấm nhầm xác nhận.
 - **Nhật ký giao dịch Realtime:** Thanh thông báo ngay đầu trang hiển thị thời gian thực các hộ vừa nộp tiền.
 - **Khóa Đợt 1 & Nộp thêm tiết kiệm Đợt 2:** Sau khi hoàn thành Đợt 1, phần tiền lãi được tự động khóa chống nộp trùng; hộ có thể bấm **"Nộp thêm tiết kiệm (Đợt 2)"** (lãi khóa `0đ`) để gửi thêm tiền tiết kiệm và cộng dồn vào tổng thực thu tháng.
 - **Quy tắc hộ hết dư nợ:** 8 hộ đã hết dư nợ (`STT 2, 6, 16, 22, 24, 26, 28, 35`) mặc định `Tiền gửi TK = 0đ` (*"Đã hết dư nợ - Không thu"*); ngoại lệ **STT 56 - Lò Thị Sỹ (Tổ trưởng)** vẫn thu `150.000đ`. Tổng thu Đợt 1 kỳ 12/2026: **50 hộ** (`13.953.064đ` lãi + `7.500.000đ` tiết kiệm = **`21.475.000đ`** sau làm tròn).
